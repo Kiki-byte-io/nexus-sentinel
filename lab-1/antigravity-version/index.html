@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NEXUS//SENTINEL — Threat Intelligence &amp; Identity Protection</title>
+  <meta name="description" content="NEXUS//SENTINEL Lab 1 demo console: hardened authentication service (Problem 31) and simulated threat telemetry.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body class="bg-bg text-text antialiased selection:bg-highlight selection:text-bg">
+  <a href="#main" class="skip-link">Skip to main content</a>
+
+  <!-- 1. Sticky Header & Navigation -->
+  <header class="sticky top-0 z-40 border-b border-border bg-surface/80 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex h-16 items-center justify-between gap-4">
+        <a href="#top" class="font-wordmark inline-flex items-center whitespace-nowrap text-text">
+          NEXUS<span class="text-highlight" aria-hidden="true">//</span><span class="text-accent">SENTINEL</span>
+        </a>
+
+        <nav aria-label="Primary" class="hidden md:flex items-center gap-6">
+          <a href="#overview" class="nav-link" aria-current="page">Overview</a>
+          <a href="#analytics" class="nav-link">Analytics</a>
+          <a href="#events" class="nav-link">Events</a>
+          <a href="#identity" class="btn-secondary-outline px-4 py-2 text-sm">Secure Sign-in</a>
+        </nav>
+
+        <button
+          id="menu-toggle"
+          type="button"
+          class="md:hidden inline-flex items-center justify-center p-2 border border-border-strong text-text hover:border-highlight hover:text-highlight"
+          aria-expanded="false"
+          aria-controls="mobile-menu"
+          aria-label="Open navigation menu"
+        >
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="square" d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <nav id="mobile-menu" aria-label="Mobile navigation" hidden class="mobile-menu-panel md:hidden border-t border-border bg-surface px-4 py-4">
+      <div class="flex flex-col gap-3">
+        <a href="#overview" class="nav-link py-1.5">Overview</a>
+        <a href="#analytics" class="nav-link py-1.5">Analytics</a>
+        <a href="#events" class="nav-link py-1.5">Events</a>
+        <a href="#identity" class="btn-secondary-outline mt-1 w-full text-center text-sm">Secure Sign-in</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 2. Cinematic Hero -->
+    <section id="top" class="relative overflow-hidden border-b border-border hero-grid-bg py-16 md:py-24">
+      <!-- Hand-written inline SVG network background (CSS-animated only) -->
+      <svg
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 h-full w-full select-none"
+        viewBox="0 0 1200 620"
+        preserveAspectRatio="xMidYMid slice"
+      >
+        <g stroke="#263042" stroke-width="1.2" fill="none" opacity="0.75">
+          <line x1="620" y1="95" x2="770" y2="145" />
+          <line x1="770" y1="145" x2="940" y2="90" />
+          <line x1="940" y1="90" x2="1110" y2="165" />
+          <line x1="620" y1="95" x2="540" y2="235" />
+          <line x1="540" y1="235" x2="710" y2="275" />
+          <line x1="770" y1="145" x2="710" y2="275" />
+          <line x1="710" y1="275" x2="880" y2="235" />
+          <line x1="880" y1="235" x2="940" y2="90" />
+          <line x1="880" y1="235" x2="1070" y2="295" />
+          <line x1="1110" y1="165" x2="1070" y2="295" />
+          <line x1="540" y1="235" x2="600" y2="415" />
+          <line x1="710" y1="275" x2="760" y2="425" />
+          <line x1="880" y1="235" x2="930" y2="395" />
+          <line x1="1070" y1="295" x2="1125" y2="455" />
+          <line x1="600" y1="415" x2="760" y2="425" />
+          <line x1="760" y1="425" x2="930" y2="395" />
+          <line x1="930" y1="395" x2="1125" y2="455" />
+          <line x1="760" y1="425" x2="675" y2="545" />
+          <line x1="930" y1="395" x2="1005" y2="535" />
+          <line x1="675" y1="545" x2="1005" y2="535" />
+          <line x1="455" y1="340" x2="540" y2="235" />
+        </g>
+
+        <!-- Moving packet flow links -->
+        <g stroke="#22D3EE" stroke-width="1.6" fill="none" opacity="0.65">
+          <line x1="540" y1="235" x2="710" y2="275" class="net-link-flow" />
+          <line x1="710" y1="275" x2="880" y2="235" class="net-link-flow" />
+          <line x1="880" y1="235" x2="1070" y2="295" class="net-link-flow net-link-flow--slow" />
+          <line x1="770" y1="145" x2="710" y2="275" class="net-link-flow net-link-flow--slow" />
+          <line x1="760" y1="425" x2="930" y2="395" class="net-link-flow" />
+        </g>
+
+        <!-- Crimson blocked threat links -->
+        <g stroke="#F43F5E" stroke-width="2" fill="none">
+          <line x1="1110" y1="165" x2="880" y2="235" class="net-link-blocked" />
+          <line x1="600" y1="415" x2="710" y2="275" class="net-link-blocked net-link-blocked--offset" />
+        </g>
+
+        <!-- 14 pulsing nodes -->
+        <g>
+          <circle cx="620" cy="95" r="4" fill="#22D3EE" class="net-node" />
+          <circle cx="770" cy="145" r="4.5" fill="#22D3EE" class="net-node net-node--delay-1" />
+          <circle cx="940" cy="90" r="3.5" fill="#22D3EE" class="net-node net-node--delay-2" />
+          <circle cx="1110" cy="165" r="5" fill="#F43F5E" class="net-node net-node--delay-3" />
+          <circle cx="540" cy="235" r="4" fill="#22D3EE" class="net-node net-node--delay-4" />
+          <circle cx="710" cy="275" r="6" fill="#B8FF50" class="net-node net-node--delay-1" />
+          <circle cx="880" cy="235" r="5" fill="#22D3EE" class="net-node net-node--delay-2" />
+          <circle cx="1070" cy="295" r="4" fill="#22D3EE" class="net-node net-node--delay-3" />
+          <circle cx="455" cy="340" r="3.5" fill="#5F6B85" class="net-node net-node--delay-4" />
+          <circle cx="600" cy="415" r="4.5" fill="#F43F5E" class="net-node net-node--delay-2" />
+          <circle cx="760" cy="425" r="4" fill="#22D3EE" class="net-node" />
+          <circle cx="930" cy="395" r="5" fill="#22D3EE" class="net-node net-node--delay-3" />
+          <circle cx="1125" cy="455" r="3.5" fill="#5F6B85" class="net-node net-node--delay-1" />
+          <circle cx="675" cy="545" r="3.5" fill="#22D3EE" class="net-node net-node--delay-4" />
+          <circle cx="1005" cy="535" r="4" fill="#22D3EE" class="net-node net-node--delay-2" />
+        </g>
+      </svg>
+
+      <!-- Left-to-right readability gradient -->
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-gradient-to-r from-bg via-bg/85 to-bg/35"></div>
+
+      <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-3xl">
+          <p class="hero-stagger hero-stagger-1 font-mono text-xs sm:text-sm uppercase tracking-widest text-muted">
+            <span class="text-highlight" aria-hidden="true">//</span> THREAT INTELLIGENCE · IDENTITY PROTECTION
+          </p>
+
+          <h1 class="hero-stagger hero-stagger-2 font-display-hero mt-4 text-text">
+            IDENTITY.<br>
+            <span class="text-accent">DEFENDED.</span>
+          </h1>
+
+          <p class="hero-stagger hero-stagger-3 mt-5 max-w-[65ch] text-base sm:text-lg text-muted">
+            Hardened authentication and real-time threat visibility for the accounts that matter.
+          </p>
+
+          <div class="hero-stagger hero-stagger-4 mt-8 flex flex-wrap items-center gap-4">
+            <span class="btn-primary-wrap btn-primary-wrap--hero">
+              <a href="#analytics" class="btn-primary-chamfer">Launch Dashboard</a>
+            </span>
+            <a href="#identity" class="btn-secondary-outline">Secure Sign-in</a>
+          </div>
+
+          <p class="hero-stagger hero-stagger-5 mt-8 inline-flex items-center gap-2.5 font-mono text-xs uppercase tracking-wider text-muted">
+            <span class="live-dot inline-block h-2.5 w-2.5 rounded-full bg-highlight" aria-hidden="true"></span>
+            <span>LIVE SIMULATION · SYNTHETIC DATA</span>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Overview: KPI Cards -->
+    <section id="overview" class="py-16 md:py-24 border-b border-border">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="section-heading reveal-item">
+          <span class="section-slash" aria-hidden="true"></span>
+          <h2 class="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-text">Threat Telemetry Overview</h2>
+        </div>
+
+        <div class="mt-6 mb-8 bg-surface-2 border-l-4 border-warn px-4 py-3 text-sm text-text reveal-item" role="note">
+          <strong class="font-semibold text-warn">SIMULATED TELEMETRY:</strong> every figure on this page is synthetic demo data, not live data.
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <article class="hud-kpi chamfer-card-frame reveal-item">
+            <div class="chamfer-card-body p-5">
+              <p class="text-sm font-medium text-muted">Failed logins (24 h)</p>
+              <p class="tabular-nums-mono mt-2 text-3xl sm:text-4xl font-bold text-text">1,936</p>
+              <p class="mt-3 font-mono text-xs">
+                <span class="text-critical-text">▲ 12%</span>
+                <span class="text-muted">vs prior 24 h</span>
+              </p>
+            </div>
+          </article>
+
+          <article class="hud-kpi chamfer-card-frame reveal-item">
+            <div class="chamfer-card-body p-5">
+              <p class="text-sm font-medium text-muted">Accounts locked</p>
+              <p class="tabular-nums-mono mt-2 text-3xl sm:text-4xl font-bold text-text">27</p>
+              <p class="mt-3 font-mono text-xs">
+                <span class="text-critical-text">▲ 4</span>
+                <span class="text-muted">vs prior 24 h</span>
+              </p>
+            </div>
+          </article>
+
+          <article class="hud-kpi chamfer-card-frame reveal-item">
+            <div class="chamfer-card-body p-5">
+              <p class="text-sm font-medium text-muted">MFA adoption</p>
+              <p class="tabular-nums-mono mt-2 text-3xl sm:text-4xl font-bold text-text">82%</p>
+              <p class="mt-3 font-mono text-xs">
+                <span class="text-ok">▲ 3 pts</span>
+                <span class="text-muted">this month</span>
+              </p>
+            </div>
+          </article>
+
+          <article class="hud-kpi chamfer-card-frame reveal-item">
+            <div class="chamfer-card-body p-5">
+              <p class="text-sm font-medium text-muted">Active sessions</p>
+              <p class="tabular-nums-mono mt-2 text-3xl sm:text-4xl font-bold text-text">1,248</p>
+              <p class="mt-3 font-mono text-xs text-muted">▼ 2% vs prior 24 h</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Analytics: Chart.js Plugin -->
+    <section id="analytics" class="py-16 md:py-24 border-b border-border">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="section-heading reveal-item">
+          <span class="section-slash" aria-hidden="true"></span>
+          <h2 class="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-text">Authentication Analytics</h2>
+        </div>
+        <p class="mt-3 max-w-[70ch] text-sm sm:text-base text-muted reveal-item">
+          Hourly authentication volume, attack vector breakdown, and top offending RFC 5737 source addresses rendered locally via Chart.js.
+        </p>
+
+        <div class="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="lg:col-span-2 chamfer-panel-frame reveal-item">
+            <figure class="chamfer-panel-body p-5 sm:p-6">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <figcaption class="text-lg font-semibold text-text">Authentication attempts per hour</figcaption>
+                <span class="font-mono text-xs uppercase px-2 py-0.5 border border-border-strong text-muted">SIMULATED</span>
+              </div>
+              <div class="mt-4 relative h-64 md:h-80 w-full">
+                <canvas
+                  id="chart-auth-hourly"
+                  role="img"
+                  aria-label="Line chart of simulated hourly authentication attempts across 24 hours: 13,572 successful attempts in cyan and 1,936 failed attempts in crimson, peaking at 212 failures at 15:00."
+                ></canvas>
+              </div>
+            </figure>
+          </div>
+
+          <div class="lg:col-span-1 chamfer-panel-frame reveal-item">
+            <figure class="chamfer-panel-body p-5 sm:p-6">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <figcaption class="text-lg font-semibold text-text">Attack types</figcaption>
+                <span class="font-mono text-xs uppercase px-2 py-0.5 border border-border-strong text-muted">SIMULATED</span>
+              </div>
+              <div class="mt-4 relative h-80 w-full">
+                <canvas
+                  id="chart-attack-types"
+                  role="img"
+                  aria-label="Doughnut chart of simulated attack types: Brute force 812, Credential stuffing 604, Password spray 371, and MFA fatigue 149."
+                ></canvas>
+              </div>
+            </figure>
+          </div>
+
+          <div class="lg:col-span-3 chamfer-panel-frame reveal-item">
+            <figure class="chamfer-panel-body p-5 sm:p-6">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <figcaption class="text-lg font-semibold text-text">Top 5 source IPs</figcaption>
+                <span class="font-mono text-xs uppercase px-2 py-0.5 border border-border-strong text-muted">SIMULATED</span>
+              </div>
+              <div class="mt-4 relative h-64 w-full">
+                <canvas
+                  id="chart-top-ips"
+                  role="img"
+                  aria-label="Horizontal bar chart of top 5 simulated source IPs: 203.0.113.42 with 318 attempts, 198.51.100.17 with 241, 192.0.2.88 with 187, 203.0.113.9 with 152, and 198.51.100.203 with 119."
+                ></canvas>
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Events: Recent Security Events Table -->
+    <section id="events" class="py-16 md:py-24 border-b border-border">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-wrap items-center justify-between gap-4 reveal-item">
+          <div class="section-heading">
+            <span class="section-slash" aria-hidden="true"></span>
+            <h2 class="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-text">Recent Security Events</h2>
+          </div>
+          <span class="font-mono text-xs uppercase px-2.5 py-1 border border-border-strong text-muted">SIMULATED LOG</span>
+        </div>
+
+        <div class="mt-8 chamfer-panel-frame reveal-item">
+          <div class="chamfer-panel-body">
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[720px] text-left border-collapse">
+                <caption class="sr-only">Recent simulated security events including time, event description, target account, RFC 5737 source IP, severity, and automated response action.</caption>
+                <thead class="bg-surface-2 border-b border-border text-xs font-mono uppercase tracking-wider text-muted">
+                  <tr>
+                    <th scope="col" class="px-5 py-3.5 font-medium">Time</th>
+                    <th scope="col" class="px-5 py-3.5 font-medium">Event</th>
+                    <th scope="col" class="px-5 py-3.5 font-medium">Account</th>
+                    <th scope="col" class="px-5 py-3.5 font-medium">Source IP</th>
+                    <th scope="col" class="px-5 py-3.5 font-medium">Severity</th>
+                    <th scope="col" class="px-5 py-3.5 font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-border text-sm">
+                  <tr class="hover:bg-surface-2/60">
+                    <td class="px-5 py-3.5 tabular-nums-mono text-muted">16:42</td>
+                    <td class="px-5 py-3.5 font-medium text-text">Account lockout triggered</td>
+                    <td class="px-5 py-3.5 tabular-nums-mono text-muted">j.doe@example.test</td>
+                    <td class="px-5 py-3.5 tabular-nums-mono text-text">203.0.113.42</td>
+                    <td class="px-5 py-3.5">
+                      <span class="inline-block font-mono text-xs uppercase px-2 py-0.5 bg-critical text-bg font-bold">CRITICAL</span>
+                    </td>
+                    <td class="px-5 py-3.5 font-mono text-xs text-critical-text">Locked</td>
+                  </tr>
+                  <tr class="hover:bg-surface-2/60">
+                    <td class="px-5 py-3.5 tabular-nums-mono text-muted">16:38</td>
+                    <td class="px-5 py-3.5 font-medium text-text">Credential-stuffing burst (54 attempts)</td>
+                    <td class="px-5 py-3.5 tabular-nums-mono text-muted">multiple</td>
+                    <td class="px-5 py-3.5 tabular-nums-mono text-text">198.51.100.17</td>
+                    <td class="px-5 py-3.5">
+                      <span class="inline-block font-mono text-xs uppercase px-2 py-0.5 border border-critical-text text-critical-text">HIGH</span>
+                    </td>
+                    <td class="px-5 py-3.5 font-mono text-xs text-critical-text">Blocked</td>
+                  </tr>
+                  <tr class="hover:bg-surface-2/60">
+                    <td class="px-5 py-3.5 tabular-nums-mono text-muted">16:21</td>
+                    <td class="px-5 py-3.5 font-medium text-text">MFA push denied ×3</td>
+                    <td class="px-5 py-3.5 tabular-nums-mono text-muted">a.rivera@example.test</td>
+                    <td class="px-5 py-3.5 tabular-nums-mono text-text">192.0.2.88</td>
+                    <td class="px-5 py-3.5">
+                      <span class="inline-block font-mono text-xs uppercase px-2 py-0.5 border border-critical-text text-critical-text">HIGH</span>
+                    </td>
+                    <td class="px-5 py-3.5 font-mono text-xs text-warn">Challenged</td>
+                  </tr>
+                  <tr class="hover:bg-surface-2/60">
+                    <td class="px-5 py-3.5 tabular-nums-mono text-muted">15:57</td>
+                    <td class="px-5 py-3.5 font-medium text-text">Password spray across 31 accounts</td>
+                    <td class="px-5 py-3.5 tabular-nums-mono text-muted">multiple</td>
+                    <td class="px-5 py-3.5 tabular-nums-mono text-text">203.0.113.9</td>
+                    <td class="px-5 py-3.5">
+                      <span class="inline-block font-mono text-xs uppercase px-2 py-0.5 border border-warn text-warn">MEDIUM</span>
+                    </td>
+                    <td class="px-5 py-3.5 font-mono text-xs text-warn">Rate-limited</td>
+                  </tr>
+                  <tr class="hover:bg-surface-2/60">
+                    <td class="px-5 py-3.5 tabular-nums-mono text-muted">15:40</td>
+                    <td class="px-5 py-3.5 font-medium text-text">Sign-in from new device</td>
+                    <td class="px-5 py-3.5 tabular-nums-mono text-muted">m.chen@example.test</td>
+                    <td class="px-5 py-3.5 tabular-nums-mono text-text">198.51.100.203</td>
+                    <td class="px-5 py-3.5">
+                      <span class="inline-block font-mono text-xs uppercase px-2 py-0.5 border border-muted text-muted">LOW</span>
+                    </td>
+                    <td class="px-5 py-3.5 font-mono text-xs text-ok">Allowed</td>
+                  </tr>
+                  <tr class="hover:bg-surface-2/60">
+                    <td class="px-5 py-3.5 tabular-nums-mono text-muted">15:12</td>
+                    <td class="px-5 py-3.5 font-medium text-text">Password changed</td>
+                    <td class="px-5 py-3.5 tabular-nums-mono text-muted">s.okafor@example.test</td>
+                    <td class="px-5 py-3.5 tabular-nums-mono text-text">192.0.2.14</td>
+                    <td class="px-5 py-3.5">
+                      <span class="inline-block font-mono text-xs uppercase px-2 py-0.5 border border-muted text-muted">LOW</span>
+                    </td>
+                    <td class="px-5 py-3.5 font-mono text-xs text-ok">Allowed</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Identity Protection: Demo Sign-in, MFA Preview & Architecture Panels -->
+    <section id="identity" class="py-16 md:py-24">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="section-heading reveal-item">
+          <span class="section-slash" aria-hidden="true"></span>
+          <h2 class="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-text">Identity Protection</h2>
+        </div>
+
+        <div class="mt-6 mb-8 bg-surface-2 border-l-4 border-warn px-4 py-3 text-sm text-text reveal-item" role="note">
+          <strong class="font-semibold text-warn">DEMO ONLY:</strong> there is no real authentication. Nothing you type is stored or sent anywhere.
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <!-- Demo Sign-in Form -->
+          <div class="lg:col-span-6 chamfer-panel-frame reveal-item">
+            <div class="chamfer-panel-body p-6 sm:p-8">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-lg sm:text-xl font-semibold text-text">Hardened Sign-in Preview</h3>
+                <span class="font-mono text-xs uppercase px-2 py-0.5 border border-warn text-warn">DEMO ONLY</span>
+              </div>
+              <p class="mt-2 text-sm text-muted">
+                Client-side validation and password-strength preview. Submitting clears secret inputs locally without any network call.
+              </p>
+
+              <form id="demo-form" novalidate class="mt-6 space-y-5">
+                <div>
+                  <label for="demo-email" class="block text-sm font-medium text-text">Email address</label>
+                  <input
+                    id="demo-email"
+                    name="email"
+                    type="email"
+                    autocomplete="username"
+                    required
+                    placeholder="analyst@example.test"
+                    aria-describedby="email-error"
+                    class="mt-1.5 w-full bg-bg border border-border-strong px-3.5 py-2.5 text-sm text-text placeholder:text-muted"
+                  >
+                  <p id="email-error" class="mt-1.5 min-h-[1.25rem] text-xs text-critical-text"></p>
+                </div>
+
+                <div>
+                  <label for="demo-password" class="block text-sm font-medium text-text">Password</label>
+                  <div class="mt-1.5 flex items-stretch gap-2">
+                    <input
+                      id="demo-password"
+                      name="password"
+                      type="password"
+                      autocomplete="current-password"
+                      required
+                      placeholder="Enter at least 8 characters"
+                      aria-describedby="password-error strength-text"
+                      class="min-w-0 flex-1 bg-bg border border-border-strong px-3.5 py-2.5 text-sm text-text placeholder:text-muted"
+                    >
+                    <button
+                      id="toggle-password"
+                      type="button"
+                      aria-pressed="false"
+                      aria-label="Show password"
+                      class="shrink-0 border border-border-strong bg-bg px-3.5 py-2 text-xs font-mono uppercase tracking-wider text-text hover:border-highlight hover:text-highlight"
+                    >
+                      Show
+                    </button>
+                  </div>
+
+                  <!-- Password strength meter (4 segments + aria-live label) -->
+                  <div class="mt-3">
+                    <div class="grid grid-cols-4 gap-1.5" aria-hidden="true">
+                      <span data-strength-segment class="h-1.5 bg-border"></span>
+                      <span data-strength-segment class="h-1.5 bg-border"></span>
+                      <span data-strength-segment class="h-1.5 bg-border"></span>
+                      <span data-strength-segment class="h-1.5 bg-border"></span>
+                    </div>
+                    <p id="strength-text" aria-live="polite" class="mt-1.5 font-mono text-xs text-muted">Strength: —</p>
+                  </div>
+
+                  <p id="password-error" class="mt-1 min-h-[1.25rem] text-xs text-critical-text"></p>
+                </div>
+
+                <fieldset class="border border-border-strong bg-bg p-4">
+                  <legend class="px-2 font-mono text-xs uppercase tracking-wider text-muted">MFA Verification Preview</legend>
+                  <label for="demo-otp" class="block text-sm font-medium text-text">6-digit authenticator code (optional in demo)</label>
+                  <input
+                    id="demo-otp"
+                    name="otp"
+                    type="text"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    maxlength="6"
+                    pattern="[0-9]{6}"
+                    placeholder="000000"
+                    aria-describedby="otp-hint otp-error"
+                    class="mt-1.5 w-full bg-surface border border-border-strong px-3.5 py-2.5 font-mono text-sm tracking-widest text-text placeholder:text-muted"
+                  >
+                  <p id="otp-hint" class="mt-1.5 text-xs text-muted">Enter 6 digits to simulate TOTP second-factor verification.</p>
+                  <p id="otp-error" class="mt-1 min-h-[1.25rem] text-xs text-critical-text"></p>
+                </fieldset>
+
+                <div class="pt-1">
+                  <span class="btn-primary-wrap">
+                    <button type="submit" class="btn-primary-chamfer">Sign in (Demo)</button>
+                  </span>
+                </div>
+
+                <p
+                  id="demo-form-status"
+                  role="status"
+                  aria-live="polite"
+                  hidden
+                  class="border-l-4 border-highlight bg-surface-2 px-4 py-3 text-sm font-medium text-highlight"
+                ></p>
+              </form>
+            </div>
+          </div>
+
+          <!-- Side Panels -->
+          <div class="lg:col-span-6 space-y-6">
+            <!-- Protection Layers (P31 Core) -->
+            <div class="chamfer-card-frame reveal-item">
+              <div class="chamfer-card-body p-6">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h3 class="text-lg font-semibold text-text">Protection Layers</h3>
+                  <span class="font-mono text-xs uppercase px-2 py-0.5 border border-accent text-accent">P31 · CORE</span>
+                </div>
+                <ul class="mt-4 space-y-3 text-sm text-muted">
+                  <li class="flex gap-2.5">
+                    <span class="font-mono text-accent" aria-hidden="true">//</span>
+                    <span><strong class="text-text font-medium">Adaptive password hashing:</strong> slow, salted Argon2id digests with breached-password screening.</span>
+                  </li>
+                  <li class="flex gap-2.5">
+                    <span class="font-mono text-accent" aria-hidden="true">//</span>
+                    <span><strong class="text-text font-medium">Rate limiting &amp; lockout:</strong> per-IP and per-account exponential backoff against brute-force bursts.</span>
+                  </li>
+                  <li class="flex gap-2.5">
+                    <span class="font-mono text-accent" aria-hidden="true">//</span>
+                    <span><strong class="text-text font-medium">TOTP multi-factor auth:</strong> 6-digit RFC 6238 authenticator verification and single-use recovery codes.</span>
+                  </li>
+                  <li class="flex gap-2.5">
+                    <span class="font-mono text-accent" aria-hidden="true">//</span>
+                    <span><strong class="text-text font-medium">Hardened sessions:</strong> short-lived HttpOnly, Secure, SameSite cookies rotated on privilege changes.</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Security Tips -->
+            <div class="chamfer-card-frame reveal-item">
+              <div class="chamfer-card-body p-6">
+                <h3 class="text-lg font-semibold text-text">Account Security Guidance</h3>
+                <ul class="mt-4 space-y-2.5 text-sm text-muted">
+                  <li class="flex gap-2.5">
+                    <span class="font-mono text-highlight" aria-hidden="true">&gt;</span>
+                    <span>Use a unique passphrase of 12 or more characters rather than short complexity tricks.</span>
+                  </li>
+                  <li class="flex gap-2.5">
+                    <span class="font-mono text-highlight" aria-hidden="true">&gt;</span>
+                    <span>Enable authenticator-app MFA on every privileged or institutional account.</span>
+                  </li>
+                  <li class="flex gap-2.5">
+                    <span class="font-mono text-highlight" aria-hidden="true">&gt;</span>
+                    <span>Never reuse passwords across services to limit credential-stuffing impact.</span>
+                  </li>
+                  <li class="flex gap-2.5">
+                    <span class="font-mono text-highlight" aria-hidden="true">&gt;</span>
+                    <span>We never ask for your password by email.</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Planned Extension (P35) -->
+            <div class="border border-dashed border-border-strong bg-surface p-6 reveal-item">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-lg font-semibold text-text">Web Server Log Analyser</h3>
+                <span class="font-mono text-xs uppercase px-2 py-0.5 border border-warn text-warn">P35 · PLANNED · PENDING APPROVAL</span>
+              </div>
+              <p class="mt-3 text-sm text-muted">
+                Proposed extension to parse Common and Combined access logs, flag 401/403/404 spikes and scanner user-agents, and correlate HTTP anomalies with Problem 31 authentication telemetry. Pending faculty approval.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 7. Footer -->
+  <footer class="border-t border-border bg-surface py-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-8 text-sm">
+        <div>
+          <p class="font-wordmark text-text">
+            NEXUS<span class="text-highlight" aria-hidden="true">//</span><span class="text-accent">SENTINEL</span>
+          </p>
+          <p class="mt-3 text-muted max-w-[40ch]">
+            Cybersecurity intelligence and identity-protection console designed for hardened authentication visibility.
+          </p>
+        </div>
+
+        <div>
+          <p class="font-mono text-xs uppercase tracking-wider text-text font-semibold">ACADEMIC PROJECT</p>
+          <ul class="mt-3 space-y-1.5 text-muted">
+            <li>Full Stack Development · 8th Semester · Lab 1</li>
+            <li>Problem 31: Hardened Authentication Service</li>
+            <li>Problem 35: Web Server Log Analyser (pending approval)</li>
+            <li>Student · Roll Number · Institution (8th Sem FSD)</li>
+          </ul>
+        </div>
+
+        <div>
+          <p class="font-mono text-xs uppercase tracking-wider text-text font-semibold">DEMO BUILD · SYNTHETIC DATA</p>
+          <ul class="mt-3 space-y-1.5 text-muted">
+            <li>No real authentication; nothing is stored or sent.</li>
+            <li>All IP addresses use RFC 5737 documentation ranges.</li>
+            <li class="pt-1 font-mono text-xs text-text">© <span id="footer-year">2026</span> NEXUS//SENTINEL</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script defer src="assets/vendor/chart.umd.js"></script>
+  <script defer src="assets/js/mock-data.js"></script>
+  <script defer src="assets/js/charts.js"></script>
+  <script defer src="assets/js/main.js"></script>
+</body>
+</html>
