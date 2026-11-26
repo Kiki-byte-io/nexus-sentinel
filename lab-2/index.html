@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>INC-1142 · Credential-stuffing burst · NEXUS//SENTINEL</title>
+  <meta name="description" content="NEXUS//SENTINEL Lab 2: a context-aware incident page built with HTML5 and Tailwind CSS only. No JavaScript.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<!--
+  LAB 2 RULE: this page contains NO JavaScript.
+  Every interaction comes from native HTML (radio buttons, checkboxes, <details>,
+  popover, #links) plus CSS pseudo-classes such as :checked, :has() and :target.
+-->
+<body class="bg-bg text-text font-sans antialiased">
+
+  <a href="#main" class="skip-link">Skip to content</a>
+
+  <!-- Reading-progress bar: driven by scrolling only (CSS scroll timeline). -->
+  <div class="scroll-progress" aria-hidden="true"></div>
+
+  <!-- ===================== HEADER ===================== -->
+  <header class="site-header">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+      <a href="#top" class="font-mono text-lg font-bold tracking-wider">
+        NEXUS<span class="text-highlight">//</span><span class="text-accent">SENTINEL</span>
+      </a>
+      <nav aria-label="Incident sections">
+        <ul class="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
+          <li><a class="nav-link" href="#secure">Secure account</a></li>
+          <li><a class="nav-link" href="#briefing">Briefing</a></li>
+          <li><a class="nav-link" href="#timeline">Timeline</a></li>
+          <li><a class="nav-link" href="#evidence">Evidence</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="incident">
+
+    <!-- ===================== 1. INCIDENT HEADER ===================== -->
+    <section id="top" class="hero" aria-labelledby="inc-title">
+      <div class="radar" aria-hidden="true"></div>
+
+      <div class="relative mx-auto max-w-6xl px-4 py-12 sm:py-16">
+        <p class="eyebrow">// Incident report · simulated</p>
+
+        <!-- Status beacon. Changes to SECURED when the owner finishes the checklist (see CSS "PAGE STATE"). -->
+        <p class="beacon mt-4">
+          <span class="beacon-dot" aria-hidden="true"></span>
+          <span class="status-active">Active incident</span>
+          <span class="status-secured">Account secured</span>
+        </p>
+
+        <h1 id="inc-title" class="mt-4 text-3xl font-bold leading-tight sm:text-5xl">
+          INC-1142 · Credential-stuffing burst
+        </h1>
+
+        <dl class="meta mt-6">
+          <div><dt>Detected</dt><dd>16:38</dd></div>
+          <div><dt>Severity</dt><dd class="sev" data-severity="high">High</dd></div>
+          <div><dt>Attempts</dt><dd>54</dd></div>
+          <div><dt>Affected</dt><dd>j.doe@example.test</dd></div>
+        </dl>
+
+        <!-- ROLE SWITCH (domain context). The whole page reads this choice through :has(). -->
+        <fieldset class="role-switch mt-8">
+          <legend class="text-sm text-muted">I am reading this as…</legend>
+          <div class="mt-2 flex flex-wrap gap-3">
+            <label class="choice">
+              <input type="radio" name="role" id="role-owner" checked>
+              <span>Account owner</span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="role" id="role-analyst">
+              <span>SOC analyst</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <!-- Owner sees plain words + one clear action. -->
+        <div class="owner-only summary mt-6">
+          <p>Someone tried to sign in to <strong>your account</strong> 54 times using passwords leaked from other websites.
+            We locked the account to protect it. <strong>Nothing was changed.</strong></p>
+          <a href="#secure" class="btn-primary mt-4">Secure my account</a>
+        </div>
+
+        <!-- Analyst sees indicators instead. -->
+        <div class="analyst-only summary mt-6">
+          <ul class="ioc">
+            <li><span>Source</span> 198.51.100.17 <em>(RFC 5737)</em></li>
+            <li><span>Technique</span> T1110.004 Credential Stuffing</li>
+            <li><span>Window</span> 16:36–16:38 · 54 attempts · 1 success blocked by lockout</li>
+            <li><span>Related</span> INC-1139 password spray (31 accounts, 15:57)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 2. SECURE YOUR ACCOUNT (C1 multi-step flow) ===================== -->
+    <section id="secure" class="panel reveal" aria-labelledby="secure-title">
+      <div class="mx-auto max-w-6xl px-4 py-14">
+        <p class="eyebrow">// 01 · Respond</p>
+        <h2 id="secure-title" class="section-title">Secure your account</h2>
+
+        <ol class="steps mt-8">
+          <!-- STEP 1: the answer here decides what step 2 shows. -->
+          <li class="step">
+            <h3 class="step-title">Was the 16:38 sign-in you?</h3>
+            <p class="text-sm text-muted">Chrome on Linux · address 198.51.100.17 · not a device we have seen before.</p>
+            <div class="mt-4 grid gap-3 sm:grid-cols-3">
+              <label class="choice"><input type="radio" name="q1" id="q1-notme"><span>No, it wasn't me</span></label>
+              <label class="choice"><input type="radio" name="q1" id="q1-me"><span>Yes, it was me</span></label>
+              <label class="choice"><input type="radio" name="q1" id="q1-unsure"><span>I'm not sure</span></label>
+            </div>
+          </li>
+
+          <!-- STEP 2: one of four panels is visible, chosen by step 1. -->
+          <li class="step">
+            <h3 class="step-title">What to do now</h3>
+
+            <p class="path path-none text-muted">Answer step 1 first. Your next steps depend on it.</p>
+
+            <div class="path path-notme">
+              <p>Do these three things. Tick each one when it is done.</p>
+              <ul class="checklist mt-4">
+                <li><label class="check"><input type="checkbox"><span>Reset your password (use one you have never used anywhere else)</span></label></li>
+                <li><label class="check"><input type="checkbox"><span>Sign out of all other sessions</span></label></li>
+                <li><label class="check"><input type="checkbox"><span>Turn on an authenticator app for MFA</span></label></li>
+              </ul>
+              <!-- The count below is written by CSS counters, not by script. -->
+              <p class="progress-count mt-3" aria-live="polite"></p>
+            </div>
+
+            <div class="path path-me">
+              <p>Thanks. We will unlock the account after one more check.</p>
+              <label class="check mt-4"><input type="checkbox"><span>I confirm this was my new laptop</span></label>
+              <p class="mt-3 text-sm text-muted">Even so, 54 attempts means your password is on a leaked list. Change it soon.</p>
+            </div>
+
+            <div class="path path-unsure">
+              <p>Treat it as <strong>not you</strong> until we confirm. Email the security team and quote <strong>INC-1142</strong>:</p>
+              <p class="mt-3"><a class="link" href="mailto:soc@example.test?subject=INC-1142">soc@example.test</a></p>
+            </div>
+          </li>
+
+          <!-- STEP 3: only unlocked once step 2 is complete. -->
+          <li class="step step-final">
+            <h3 class="step-title">Keep a record</h3>
+            <p class="locked text-muted">Finish step 2 to unlock this step.</p>
+            <p class="unlocked">Done. Print this page (<kbd>Ctrl</kbd> + <kbd>P</kbd>): it prints as a one-page incident record for your files.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ===================== 3. VIDEO BRIEFING ===================== -->
+    <section id="briefing" class="panel reveal" aria-labelledby="briefing-title">
+      <div class="mx-auto grid max-w-6xl gap-8 px-4 py-14 lg:grid-cols-5">
+        <div class="lg:col-span-3">
+          <p class="eyebrow">// 02 · Briefing</p>
+          <h2 id="briefing-title" class="section-title">44-second briefing</h2>
+          <figure class="video-frame mt-6">
+            <!-- preload="none": nothing downloads until the user presses play (saves mobile data). -->
+            <video controls preload="none" width="1280" height="720" poster="media/briefing-poster.jpg">
+              <source src="media/briefing.mp4" type="video/mp4">
+              <track kind="captions" src="captions/briefing-en.vtt" srclang="en" label="English" default>
+              Your browser cannot play this video. Read the transcript instead.
+            </video>
+            <figcaption class="mt-3 text-sm text-muted">
+              Captions show two voices: <span class="text-accent">Sentinel</span> (the automated system) and
+              <span class="text-highlight">Analyst</span> (a SOC analyst). Video 0.4 MB.
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="lg:col-span-2 lg:pt-16">
+          <details class="transcript">
+            <summary>Read the transcript</summary>
+            <dl class="mt-4 space-y-3 text-sm">
+              <div><dt class="voice-sentinel">Sentinel</dt><dd>Alert: incident INC-1142. Credential-stuffing burst detected at 16:38.</dd></div>
+              <div><dt class="voice-analyst">Analyst</dt><dd>54 sign-in attempts came from a single address, using passwords leaked from other websites.</dd></div>
+              <div><dt class="voice-sentinel">Sentinel</dt><dd>One account was locked automatically after repeated failures.</dd></div>
+              <div><dt class="voice-analyst">Analyst</dt><dd>If this is your account: reset your password, sign out of other sessions, and turn on an authenticator app.</dd></div>
+              <div><dt class="voice-analyst">Analyst</dt><dd>Never approve a sign-in prompt you did not start. Three prompts were denied today — exactly right.</dd></div>
+              <div><dt class="voice-sentinel">Sentinel</dt><dd>This briefing is simulated. All data is synthetic.</dd></div>
+            </dl>
+          </details>
+
+          <button class="btn-ghost mt-6" popovertarget="glossary">What is credential stuffing?</button>
+          <div id="glossary" popover class="glossary">
+            <h3 class="font-bold text-accent">Credential stuffing</h3>
+            <p class="mt-2 text-sm">Attackers take email and password pairs leaked from <em>other</em> websites and try them here,
+              hoping people reused passwords. It is why a password you never reused is the best defence.</p>
+            <p class="mt-2 text-sm">Reference: <a class="link" href="https://attack.mitre.org/techniques/T1110/004/">MITRE ATT&amp;CK T1110.004</a></p>
+            <button class="btn-ghost mt-4" popovertarget="glossary" popovertargetaction="hide">Close</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 4. TIMELINE ===================== -->
+    <section id="timeline" class="panel reveal" aria-labelledby="timeline-title">
+      <div class="mx-auto max-w-6xl px-4 py-14">
+        <p class="eyebrow">// 03 · Timeline</p>
+        <h2 id="timeline-title" class="section-title">What happened, in order</h2>
+        <p class="hover-hint mt-2 text-sm text-muted">Hover or focus an event to see its source address.</p>
+
+        <ol class="timeline mt-8">
+          <li class="event" tabindex="0" data-severity="low">
+            <time>15:12</time><span class="what">Password changed</span>
+            <span class="who">s.okafor@example.test</span><span class="ip">192.0.2.14</span>
+          </li>
+          <li class="event" tabindex="0" data-severity="low">
+            <time>15:40</time><span class="what">Sign-in from new device</span>
+            <span class="who">m.chen@example.test</span><span class="ip">198.51.100.203</span>
+          </li>
+          <li class="event" tabindex="0" data-severity="medium">
+            <time>15:57</time><span class="what">Password spray across 31 accounts</span>
+            <span class="who">multiple</span><span class="ip">203.0.113.9</span>
+          </li>
+          <li class="event" tabindex="0" data-severity="high">
+            <time>16:21</time><span class="what">MFA push denied ×3</span>
+            <span class="who">a.rivera@example.test</span><span class="ip">192.0.2.88</span>
+          </li>
+          <li class="event" tabindex="0" data-severity="critical">
+            <time>16:38</time><span class="what">Credential-stuffing burst (54 attempts)</span>
+            <span class="who">multiple</span><span class="ip">198.51.100.17</span>
+          </li>
+          <li class="event" tabindex="0" data-severity="critical">
+            <time>16:42</time><span class="what">Account lockout triggered</span>
+            <span class="who">j.doe@example.test</span><span class="ip">198.51.100.17</span>
+          </li>
+        </ol>
+
+        <!-- Analyst-only raw log excerpt. -->
+        <pre class="analyst-only log mt-8" aria-label="Raw log excerpt">16:38:02 auth.fail user=j.doe@example.test src=198.51.100.17 reason=bad_password
+16:38:02 auth.fail user=k.lee@example.test src=198.51.100.17 reason=bad_password
+16:38:03 auth.fail user=j.doe@example.test src=198.51.100.17 reason=bad_password
+16:42:10 auth.lock user=j.doe@example.test policy=5_fail_15_min</pre>
+      </div>
+    </section>
+
+    <!-- ===================== 5. EVIDENCE ===================== -->
+    <section id="evidence" class="panel reveal" aria-labelledby="evidence-title">
+      <div class="mx-auto max-w-6xl px-4 py-14">
+        <p class="eyebrow">// 04 · Evidence</p>
+        <h2 id="evidence-title" class="section-title">The attack on the dashboard</h2>
+
+        <figure class="mt-8">
+          <!-- ART DIRECTION: phones get a close-up of the spike; wider screens get the full analytics view. -->
+          <picture>
+            <source media="(width < 40rem)" srcset="media/evidence-closeup.webp" width="776" height="400">
+            <img class="evidence-img" src="media/evidence-wide.webp" width="1220" height="770" loading="lazy"
+                 alt="NEXUS//SENTINEL analytics: failed sign-ins spike in the afternoon, and 198.51.100.17 is the second-largest source.">
+          </picture>
+          <figcaption class="mt-3 text-sm text-muted">
+            <span class="wide-caption">Full analytics view: hourly attempts, attack types and top source addresses.</span>
+            <span class="close-caption">Close-up: the failed sign-in spike around 16:00.</span>
+            Screenshot of my own Lab 1 dashboard (synthetic data).
+          </figcaption>
+        </figure>
+
+        <h3 class="mt-10 font-bold">Analyst notes</h3>
+        <!-- Deliberately empty: CSS :empty shows a helpful message until notes exist. -->
+        <ul class="notes mt-3" aria-label="Analyst notes"></ul>
+
+        <h3 class="mt-10 font-bold">Useful links</h3>
+        <ul class="links mt-3">
+          <li><a class="link" href="https://haveibeenpwned.com/">Have I Been Pwned: check if your email was in a leak</a></li>
+          <li><a class="link" href="https://attack.mitre.org/techniques/T1110/004/">MITRE ATT&amp;CK: Credential Stuffing</a></li>
+          <li><a class="link" href="mailto:soc@example.test?subject=INC-1142">Email the security team</a></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Print-only block (hidden on screen). -->
+    <section class="print-only" aria-hidden="true">
+      <p><strong>Printed incident record · INC-1142</strong> · keep this with your account-recovery notes.</p>
+      <p>Owner signature: ______________________ &nbsp; Date: ____________</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="mx-auto max-w-6xl px-4 py-8 text-sm text-muted">
+      <p><span class="font-mono text-text">NEXUS//SENTINEL</span> · CSC413-8 Full-Stack Development · Lab 2 · Problem 31: Hardened Authentication Service</p>
+      <p class="mt-1">Demo build · synthetic data · all addresses from RFC 5737 · no JavaScript on this page.</p>
+    </div>
+  </footer>
+</body>
+</html>

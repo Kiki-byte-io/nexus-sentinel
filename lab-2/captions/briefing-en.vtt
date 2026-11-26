@@ -1,0 +1,29 @@
+WEBVTT
+Kind: captions
+Language: en
+
+NOTE Written by hand for NEXUS//SENTINEL Lab 2. Two voices: Sentinel (automated system) and Analyst (SOC analyst).
+
+cue-1
+00:00:00.400 --> 00:00:09.383 line:-2 align:center
+<v Sentinel>Alert: incident INC-1142. Credential-stuffing burst detected at 16:38.
+
+cue-2
+00:00:10.083 --> 00:00:16.936 line:-2 align:center
+<v Analyst>54 sign-in attempts came from a single address, using passwords leaked from other websites.
+
+cue-3
+00:00:17.636 --> 00:00:21.705 line:-2 align:center
+<v Sentinel>One account was locked automatically after repeated failures.
+
+cue-4
+00:00:22.405 --> 00:00:30.093 line:-2 align:center
+<v Analyst>If this is your account: reset your password, sign out of other sessions, and turn on an authenticator app.
+
+cue-5
+00:00:30.793 --> 00:00:38.406 line:-2 align:center
+<v Analyst>Never approve a sign-in prompt you did not start. Three prompts were denied today — exactly right.
+
+cue-6
+00:00:39.106 --> 00:00:43.525 line:-2 align:center
+<v Sentinel>This briefing is simulated. All data is synthetic.

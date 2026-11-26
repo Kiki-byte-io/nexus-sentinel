@@ -1,0 +1,349 @@
+/* =====================================================================
+   NEXUS//SENTINEL · Lab 2 · context-aware incident page
+   Tailwind CSS v4. Build: npm.cmd run build  ->  ../styles.css
+   NO JAVASCRIPT anywhere: all state comes from :checked, :has(), :target,
+   :empty, <details> and popover.
+
+   Map of this file
+     0. Theme tokens (Tailwind @theme)
+     1. Base + focus (keyboard users)
+     2. Components (look)
+     3. Domain logic with :has()  (role switch, C1 flow, page state)
+     4. Context media queries      (viewport, input, preferences, print)
+   ===================================================================== */
+
+@import "tailwindcss";
+
+/* ---------- 0. THEME TOKENS (become classes like bg-bg, text-accent) ---------- */
+@theme {
+  --color-bg: #0A0E1A;
+  --color-surface: #111827;
+  --color-surface-2: #1A2236;
+  --color-border: #1F2A44;
+  --color-border-strong: #5F6B85;
+  --color-text: #E5E7EB;
+  --color-muted: #94A3B8;
+  --color-accent: #22D3EE;     /* cyan: brand + actions */
+  --color-highlight: #B8FF50;  /* acid green: focus, success */
+  --color-critical: #F43F5E;   /* crimson: critical */
+  --color-warn: #F59E0B;       /* amber: warnings */
+  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+}
+
+/* ---------- 1. BASE + FOCUS ---------- */
+@layer base {
+  html { scroll-padding-top: 5rem; }   /* #links land below the sticky header */
+  h1, h2, h3 { font-family: var(--font-mono); letter-spacing: -0.01em; }
+}
+
+/* Visible focus ring for keyboard users only (mouse clicks do not show it). */
+:focus-visible {
+  outline: 3px solid var(--color-highlight);
+  outline-offset: 3px;
+}
+
+/* Highlighted text uses the brand colour. */
+::selection { background: var(--color-accent); color: var(--color-bg); }
+
+.skip-link { position: absolute; left: -999px; top: 0; }
+.skip-link:focus-visible {
+  left: 1rem; top: 1rem; z-index: 100;
+  background: var(--color-highlight); color: var(--color-bg); padding: .5rem 1rem;
+}
+
+/* ---------- 2. COMPONENTS ---------- */
+.site-header {
+  position: sticky; top: 0; z-index: 50;
+  background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--color-border);
+}
+.nav-link:hover { color: var(--color-highlight); }
+
+.eyebrow { font-family: var(--font-mono); font-size: .75rem; letter-spacing: .25em; text-transform: uppercase; color: var(--color-accent); }
+.section-title { margin-top: .5rem; font-size: clamp(1.5rem, 4vw, 2.25rem); font-weight: 700; }
+
+.hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--color-border);
+  background-image: linear-gradient(var(--color-border) 1px, transparent 1px),
+                    linear-gradient(90deg, var(--color-border) 1px, transparent 1px);
+  background-size: 48px 48px; }
+.panel { border-bottom: 1px solid var(--color-border); }
+
+/* Radar decoration in the hero (pure CSS). */
+.radar {
+  position: absolute; right: -6rem; top: 50%; width: 26rem; aspect-ratio: 1;
+  translate: 0 -50%; border-radius: 50%; opacity: .5;
+  border: 1px solid var(--color-border-strong);
+  background:
+    radial-gradient(circle, transparent 30%, var(--color-border) 31%, transparent 32%, transparent 60%, var(--color-border) 61%, transparent 62%),
+    conic-gradient(from 0deg, color-mix(in srgb, var(--color-accent) 45%, transparent), transparent 25%);
+}
+
+/* Status beacon */
+.beacon { display: inline-flex; align-items: center; gap: .6rem; padding: .35rem .8rem;
+  font-family: var(--font-mono); font-size: .8rem; text-transform: uppercase; letter-spacing: .15em;
+  border: 1px solid var(--color-critical); color: var(--color-critical); }
+.beacon-dot { width: .7rem; height: .7rem; border-radius: 50%; background: currentColor; }
+.status-secured { display: none; }
+
+.meta { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; }
+.meta dt { font-size: .75rem; color: var(--color-muted); text-transform: uppercase; letter-spacing: .1em; }
+.meta dd { font-family: var(--font-mono); font-size: 1.1rem; }
+
+/* Severity label: ::before turns the data-severity attribute into visible text. */
+[data-severity]::before {
+  content: attr(data-severity);
+  display: inline-block; margin-right: .5rem; padding: 0 .4rem;
+  font-family: var(--font-mono); font-size: .7rem; text-transform: uppercase; letter-spacing: .1em;
+  border: 1px solid currentColor;
+}
+.sev::before { content: none; }  /* the hero already says "High" in words */
+:is([data-severity="critical"], [data-severity="high"]) { color: var(--color-critical); }
+[data-severity="medium"] { color: var(--color-warn); }
+[data-severity="low"] { color: var(--color-muted); }
+
+.summary { max-width: 42rem; padding: 1.25rem; background: var(--color-surface); border-left: 4px solid var(--color-accent); }
+.ioc li { font-family: var(--font-mono); font-size: .85rem; padding: .25rem 0; }
+.ioc span { display: inline-block; min-width: 6.5rem; color: var(--color-muted); }
+
+.btn-primary { display: inline-block; padding: .75rem 1.25rem; font-weight: 600;
+  background: var(--color-accent); color: var(--color-bg);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%); }
+.btn-primary:hover { background: var(--color-highlight); }
+.btn-ghost { padding: .6rem 1rem; border: 1px solid var(--color-border-strong); font-size: .9rem; cursor: pointer; }
+.btn-ghost:hover { border-color: var(--color-highlight); color: var(--color-highlight); }
+.link { color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Radio / checkbox cards. :has() lets the whole card react to its own input. */
+.choice, .check { display: flex; align-items: center; gap: .7rem; padding: .8rem 1rem; cursor: pointer;
+  background: var(--color-surface); border: 1px solid var(--color-border-strong); }
+.choice input, .check input { width: 1.1rem; height: 1.1rem; accent-color: var(--color-highlight); flex: none; }
+.choice:hover, .check:hover { border-color: var(--color-accent); }
+.choice:has(input:checked) { border-color: var(--color-highlight); background: var(--color-surface-2); }
+.check:has(input:checked) span { text-decoration: line-through; color: var(--color-muted); }
+/* Keyboard focus lands on the tiny input, so ring the whole card instead. */
+.choice:focus-within, .check:focus-within { outline: 3px solid var(--color-highlight); outline-offset: 2px; }
+:where(.choice, .check) input:focus-visible { outline: none; }  /* the card already shows the ring */
+
+/* C1 steps: numbered by a CSS counter, not by hand. */
+.steps { counter-reset: step; display: grid; gap: 1.25rem; }
+.step { counter-increment: step; padding: 1.5rem; background: var(--color-surface); border: 1px solid var(--color-border); }
+.step-title { font-weight: 700; margin-bottom: .5rem; }
+.step-title::before { content: "STEP " counter(step) " · "; color: var(--color-accent); font-size: .8rem; letter-spacing: .15em; }
+
+/* Count ticked boxes with a CSS counter. The counter starts on .path-notme, the
+   inputs add 1 when ticked, and .progress-count (after the list) prints the total. */
+.path-notme { counter-reset: done; }
+.checklist { display: grid; gap: .6rem; }
+.checklist input:checked { counter-increment: done; }
+.progress-count::after { content: counter(done) " of 3 done"; font-family: var(--font-mono); color: var(--color-accent); }
+
+.transcript summary { cursor: pointer; font-weight: 600; }
+.transcript summary::marker { color: var(--color-accent); }
+.voice-sentinel { color: var(--color-accent); font-family: var(--font-mono); font-size: .75rem; text-transform: uppercase; }
+.voice-analyst { color: var(--color-highlight); font-family: var(--font-mono); font-size: .75rem; text-transform: uppercase; }
+
+/* Popover glossary + dimmed backdrop. */
+.glossary { margin: auto; max-width: min(28rem, 90vw); padding: 1.5rem;
+  background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-accent); }
+.glossary:popover-open { box-shadow: 0 0 0 1px var(--color-border), 0 20px 60px rgb(0 0 0 / .6); }
+.glossary::backdrop { background: rgb(10 14 26 / .7); backdrop-filter: blur(3px); }
+
+/* Video + captions (::cue styles the WebVTT text). */
+.video-frame video { width: 100%; height: auto; background: #000; border: 1px solid var(--color-border-strong); }
+::cue { background: rgb(10 14 26 / .85); color: var(--color-text); font-family: var(--font-sans); }
+::cue(v[voice="Sentinel"]) { color: #22D3EE; }   /* C4: automated system voice */
+::cue(v[voice="Analyst"]) { color: #B8FF50; }    /* C4: human analyst voice    */
+
+/* Timeline. "odd of .event" stripes only real events, even if notes are added later. */
+.timeline { display: grid; gap: .25rem; }
+.event { display: grid; grid-template-columns: 4rem 1fr; gap: .15rem 1rem; padding: .9rem 1rem;
+  border-left: 3px solid currentColor; background: var(--color-surface); }
+.event:nth-child(odd of .event) { background: var(--color-surface-2); }
+.event::before { grid-column: 1 / -1; justify-self: start; }   /* severity label gets its own row */
+.event time { font-family: var(--font-mono); color: var(--color-text); grid-row: span 3; }
+.event :is(.what, .who, .ip) { grid-column: 2; }
+.event .what { color: var(--color-text); }
+.event .who, .event .ip { font-family: var(--font-mono); font-size: .8rem; color: var(--color-muted); }
+.event .ip::before { content: "src "; }
+.log { overflow-x: auto; padding: 1rem; font-size: .8rem; background: #05070d; border: 1px solid var(--color-border); color: var(--color-muted); }
+
+.evidence-img { width: 100%; height: auto; border: 1px solid var(--color-border-strong); }
+.close-caption { display: none; }
+
+/* Empty-state: the notes list has no children yet, so explain why. */
+.notes:empty::after {
+  content: "No analyst notes yet. Notes appear here after an analyst reviews INC-1142.";
+  display: block; padding: 1rem; color: var(--color-muted); border: 1px dashed var(--color-border-strong);
+}
+.links { list-style: square; padding-left: 1.25rem; display: grid; gap: .4rem; }
+.links li::marker { color: var(--color-accent); }
+
+/* :target: the section you jumped to from the nav gets a brief marker. */
+.panel:target .section-title { color: var(--color-highlight); }
+.panel:target .eyebrow::after { content: " · you are here"; color: var(--color-highlight); }
+
+.print-only { display: none; }
+.site-footer { border-top: 1px solid var(--color-border); }
+
+/* ---------- 3. DOMAIN LOGIC WITH :has() ---------- */
+
+/* ROLE SWITCH: the radio at the top decides what the whole page shows. */
+body:has(#role-owner:checked) .analyst-only { display: none; }
+body:has(#role-analyst:checked) .owner-only { display: none; }
+/* Analysts don't need the owner's step-by-step flow first: push it to the end. */
+body:has(#role-analyst:checked) #secure { order: 10; }
+
+/* C1 FLOW, step 2: show only the panel that matches the step-1 answer. */
+.path { display: none; }
+#secure:not(:has([name="q1"]:checked)) .path-none,
+#secure:has(#q1-notme:checked) .path-notme,
+#secure:has(#q1-me:checked) .path-me,
+#secure:has(#q1-unsure:checked) .path-unsure { display: block; }
+
+/* C1 FLOW, step 3: unlocked when step 2 is complete.
+   "Complete" = no unticked box left in the visible path, or the "unsure" path. */
+.unlocked { display: none; }
+#secure:has(#q1-notme:checked):not(:has(.path-notme input:not(:checked))) :is(.unlocked),
+#secure:has(#q1-me:checked):not(:has(.path-me input:not(:checked))) :is(.unlocked),
+#secure:has(#q1-unsure:checked) .unlocked { display: block; }
+/* Same conditions hide the "locked" message. */
+#secure:has(#q1-notme:checked):not(:has(.path-notme input:not(:checked))) .locked,
+#secure:has(#q1-me:checked):not(:has(.path-me input:not(:checked))) .locked,
+#secure:has(#q1-unsure:checked) .locked { display: none; }
+
+/* PAGE STATE: once the owner has done all three actions, the hero beacon turns green. */
+body:has(#q1-notme:checked):not(:has(.path-notme input:not(:checked))) .beacon {
+  border-color: var(--color-highlight); color: var(--color-highlight);
+}
+body:has(#q1-notme:checked):not(:has(.path-notme input:not(:checked))) .status-active { display: none; }
+body:has(#q1-notme:checked):not(:has(.path-notme input:not(:checked))) .status-secured { display: inline; }
+
+/* Main is a flex column so `order` can move sections per context. */
+.incident { display: flex; flex-direction: column; }
+
+/* ---------- 4. CONTEXT MEDIA QUERIES ---------- */
+
+/* [Preference] Motion allowed: smooth scrolling, live beacon, radar sweep, scroll reveals. */
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  .beacon-dot { animation: pulse 1.4s ease-out infinite; }
+  .radar { animation: sweep 6s linear infinite; }
+
+  @supports (animation-timeline: view()) {
+    .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% cover 25%; }
+    .scroll-progress { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 60;
+      background: linear-gradient(90deg, var(--color-accent), var(--color-highlight));
+      transform-origin: 0 50%; animation: grow linear both; animation-timeline: scroll(root); }
+  }
+  .panel:target .section-title { animation: flash 1.2s ease-out 1; }
+}
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 currentColor; } 100% { box-shadow: 0 0 0 .8rem transparent; } }
+@keyframes sweep { to { rotate: 360deg; } }
+@keyframes reveal { from { opacity: 0; translate: 0 3rem; } to { opacity: 1; translate: 0 0; } }
+@keyframes grow { from { scale: 0 1; } to { scale: 1 1; } }
+@keyframes flash { from { background: color-mix(in srgb, var(--color-highlight) 30%, transparent); } to { background: transparent; } }
+
+/* [Preference] Reduced motion: no movement, but the urgency must still be clear.
+   The pulsing dot becomes a solid double ring and the text says ACTIVE in bold. */
+@media (prefers-reduced-motion: reduce) {
+  .beacon { border-width: 3px; border-style: double; font-weight: 700; }
+  .beacon-dot { box-shadow: 0 0 0 3px var(--color-bg), 0 0 0 5px currentColor; }
+  .radar { display: none; }
+}
+
+/* [Viewport] Phone, portrait-ish width. The owner arrives from an alert and needs
+   the action first: the "Secure your account" flow moves above everything else,
+   and the briefing video drops to the end (it only loads on play anyway). */
+@media (width < 40rem) {
+  body:has(#role-owner:checked) #secure { order: -1; }
+  body:has(#role-owner:checked) #top { order: -2; }
+  #briefing { order: 5; }
+  .radar { display: none; }
+  .wide-caption { display: none; }
+  .close-caption { display: inline; }
+  .event { grid-template-columns: 1fr; }
+  .event time { grid-row: auto; }
+  .event :is(.what, .who, .ip) { grid-column: 1; }
+}
+
+/* [Viewport] Desktop analyst: wide screens put the timeline beside the evidence. */
+@media (width >= 64rem) {
+  .timeline { grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+}
+
+/* [Viewport] Phone held sideways: little height, so the sticky header would eat
+   a third of the screen. Let it scroll away. */
+@media (orientation: landscape) and (height < 30rem) {
+  .site-header { position: static; }
+  html { scroll-padding-top: 0; }
+}
+
+/* [Input] Precise mouse with hover: hide source addresses until the analyst points
+   at (or tabs to) an event, so the list scans faster. */
+@media (hover: hover) and (pointer: fine) {
+  .event .ip { opacity: 0; transition: opacity .15s; }
+  .event:is(:hover, :focus-within, :focus-visible) .ip { opacity: 1; }
+}
+/* [Input] Touch: no hover exists, so always show addresses, hide the hover hint,
+   and make every tap target at least 48px tall. */
+@media (hover: none) {
+  .hover-hint { display: none; }
+  .choice, .check, .btn-ghost, .nav-link { min-height: 48px; display: inline-flex; align-items: center; }
+  .choice, .check { display: flex; }
+}
+
+/* [Preference] Light scheme for analysts working in bright offices. */
+@media (prefers-color-scheme: light) {
+  :root {
+    --color-bg: #F8FAFC; --color-surface: #FFFFFF; --color-surface-2: #EEF2F7;
+    --color-border: #D5DCE6; --color-border-strong: #64748B;
+    --color-text: #0F172A; --color-muted: #475569;
+    --color-accent: #0E7490; --color-highlight: #3F6212; --color-critical: #BE123C; --color-warn: #B45309;
+  }
+  .log { background: #F1F5F9; }
+}
+
+/* [Preference] More contrast: thicker borders, stronger text, and severity is
+   never shown by colour alone (labels get a filled background). */
+@media (prefers-contrast: more) {
+  :root { --color-muted: var(--color-text); --color-border: var(--color-border-strong); }
+  .step, .event, .summary, .choice, .check { border-width: 2px; }
+  [data-severity]::before { background: currentColor; color: var(--color-bg); font-weight: 700; }
+  :focus-visible, .choice:focus-within, .check:focus-within { outline-width: 4px; }
+}
+
+/* [Output] Print = C2. A one-page incident record on A4. */
+@page { size: A4; margin: 16mm; }
+@media print {
+  :root { --color-bg: #fff; --color-surface: #fff; --color-surface-2: #f3f4f6; --color-text: #000; --color-muted: #333;
+          --color-border: #999; --color-border-strong: #666; --color-accent: #000; --color-highlight: #000; }
+  body { background: #fff; color: #000; font-size: 10.5pt; }
+  /* Hidden on paper: navigation, media, decoration, and anything you can't click on paper. */
+  .site-header, .scroll-progress, .radar, .role-switch, #briefing, #evidence figure, .hover-hint,
+  .btn-primary, .skip-link, .path-none, .step-final, pre.log { display: none !important; }
+  .summary { display: block !important; }   /* the record shows both the owner and analyst summary */
+  /* Step 1 prints only the answer the owner chose. */
+  .choice:not(:has(input:checked)) { display: none; }
+  .hero { background: none; }
+  .hero > div, .panel > div { padding-block: .5rem; }
+  h1 { font-size: 20pt !important; }
+  .panel, .hero { border: 0; }
+  .reveal { animation: none !important; opacity: 1 !important; translate: none !important; }
+  /* Timeline becomes one compact line per event. */
+  .timeline { grid-template-columns: 1fr !important; }
+  .event { grid-template-columns: 5.5rem 3rem 1fr auto auto; align-items: baseline; padding: .3rem .6rem; }
+  .event::before { grid-column: auto; }
+  .event time, .event :is(.what, .who, .ip) { grid-row: auto; grid-column: auto; }
+  .event .ip { opacity: 1 !important; }
+  .step, .event, .summary { break-inside: avoid; }
+  #evidence-title, #evidence .eyebrow { display: none; }   /* its image is hidden, so drop the heading */
+  .summary, .step { padding: .6rem .9rem; }
+  .check, .choice { padding: .25rem .6rem; }
+  .steps { gap: .5rem; margin-top: .75rem; }
+  .print-only { display: block; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #000; }
+  /* Print real addresses after links so the paper copy is still useful. */
+  a[href^="http"]::after, a[href^="mailto"]::after { content: " (" attr(href) ")"; font-size: 9pt; color: #333; }
+  .link { color: #000; }
+}
