@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign-in Log Analyser · NEXUS//SENTINEL</title>
+  <meta name="description" content="NEXUS//SENTINEL Lab 3: find brute force, credential stuffing, password spray, MFA fatigue and likely compromises in sign-in logs. Vanilla JavaScript.">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a href="#main" class="skip-link">Skip to content</a>
+
+  <!-- Shown only if JavaScript modules did not start (e.g. opened from disk). main.js removes it. -->
+  <div id="boot-warning" class="boot-warning" role="alert">
+    The app did not start. Open this folder with <strong>VS Code Live Server</strong> (or any web server):
+    browsers block JavaScript modules and <code>fetch()</code> on <code>file://</code> pages.
+  </div>
+
+  <header class="site-header">
+    <div class="wrap header-row">
+      <p class="brand">NEXUS<span class="hl">//</span><span class="ac">SENTINEL</span></p>
+      <p class="muted small">Sign-in log analyser · Lab 3 · synthetic data</p>
+      <p id="live-badge" class="live-badge" hidden>LIVE</p>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+
+    <!-- ============ 1. LOAD ============ -->
+    <section class="card" aria-labelledby="load-title">
+      <h2 id="load-title" class="section-title">1 · Load sign-in logs</h2>
+      <div class="load-grid">
+        <label id="drop-zone" class="drop-zone" for="file-input">
+          <span class="drop-big">Drop a .log or .txt file here</span>
+          <span class="muted small">or click to choose one (max 10 MB)</span>
+          <input id="file-input" type="file" accept=".log,.txt,text/plain" class="visually-hidden">
+        </label>
+        <div class="load-actions">
+          <button id="btn-sample" class="btn primary" type="button">Load sample day <span class="muted">(~600 lines)</span></button>
+          <button id="btn-large" class="btn" type="button">Load large day <span class="muted">(~23,000 lines)</span></button>
+          <button id="btn-missing" class="btn ghost" type="button" title="Demonstrates error handling for a 404">Try a missing file</button>
+        </div>
+      </div>
+
+      <details class="paste">
+        <summary>Or paste log lines</summary>
+        <textarea id="paste-input" rows="5" spellcheck="false"
+          placeholder="2026-11-18T16:38:02Z auth.fail user=j.doe@example.test src=198.51.100.17 reason=bad_password"></textarea>
+        <button id="btn-paste" class="btn" type="button">Analyse pasted lines</button>
+      </details>
+
+      <div id="progress-row" class="progress-row" hidden>
+        <progress id="progress" max="1" value="0"></progress>
+        <span id="progress-text" class="small"></span>
+        <button id="btn-cancel" class="btn ghost small-btn" type="button">Cancel <kbd>Esc</kbd></button>
+      </div>
+      <p id="load-status" class="status" role="status" aria-live="polite">Nothing loaded yet. Start with <strong>Load sample day</strong>.</p>
+
+      <details id="errors-panel" class="errors" hidden>
+        <summary id="errors-summary"></summary>
+        <ol id="errors-list" class="errors-list"></ol>
+      </details>
+    </section>
+
+    <!-- ============ 2. OVERVIEW ============ -->
+    <section aria-label="Overview">
+      <ul id="kpis" class="kpis"></ul>
+    </section>
+
+    <div class="two-col">
+      <!-- ============ 3. TRIAGE QUEUE ============ -->
+      <section class="card" aria-labelledby="queue-title">
+        <h2 id="queue-title" class="section-title">2 · Triage queue</h2>
+        <p class="muted small">Addresses ranked by risk. Every point comes from a reason you can read.</p>
+        <div class="intel-row">
+          <p id="intel-status" class="small" role="status" aria-live="polite">Threat intel: waiting for data.</p>
+          <label class="small check"><input id="sim-outage" type="checkbox"> Simulate threat-intel outage</label>
+          <button id="btn-retry-intel" class="btn ghost small-btn" type="button" hidden>Retry intel</button>
+        </div>
+        <ol id="queue-list" class="queue"></ol>
+
+        <form id="block-form" class="block-form" novalidate>
+          <label for="block-ip" class="small">Block an address manually</label>
+          <div class="inline">
+            <input id="block-ip" name="ip" inputmode="decimal" autocomplete="off" placeholder="203.0.113.42" maxlength="15">
+            <button class="btn" type="submit">Block</button>
+            <button id="btn-copy-blocklist" class="btn ghost" type="button">Copy blocklist</button>
+          </div>
+          <p id="block-msg" class="small" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <!-- ============ 4. FINDINGS ============ -->
+      <section class="card" aria-labelledby="findings-title">
+        <h2 id="findings-title" class="section-title">3 · Findings</h2>
+        <ol id="findings-list" class="findings"></ol>
+        <details id="suppressed-panel" class="suppressed" hidden>
+          <summary id="suppressed-summary"></summary>
+          <ol id="suppressed-list" class="findings"></ol>
+        </details>
+      </section>
+    </div>
+
+    <!-- ============ 5. ACTIVITY CHART ============ -->
+    <section class="card" aria-labelledby="chart-title">
+      <h2 id="chart-title" class="section-title">4 · Activity over time</h2>
+      <p class="muted small"><span class="key key-fail"></span> failed · <span class="key key-ok"></span> successful ·
+        <span class="key key-alert"></span> time of a finding. Click a bar to filter the events below.</p>
+      <svg id="chart" class="chart" viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-label="Sign-in activity chart"></svg>
+      <p id="chart-axis" class="chart-axis small muted"></p>
+    </section>
+
+    <!-- ============ 6. EVENT EXPLORER ============ -->
+    <section class="card" aria-labelledby="events-title">
+      <h2 id="events-title" class="section-title">5 · Events</h2>
+      <div class="filters">
+        <label class="grow">
+          <span class="small">Search <kbd>/</kbd></span>
+          <input id="search" type="search" autocomplete="off" maxlength="200"
+            placeholder="e.g.  ip:198.51.100.17   user:rivera   type:fail   python">
+        </label>
+        <label>
+          <span class="small">Event type</span>
+          <select id="type-filter">
+            <option value="all">All types</option>
+            <option value="auth.fail">auth.fail</option>
+            <option value="auth.ok">auth.ok</option>
+            <option value="auth.lock">auth.lock</option>
+            <option value="mfa.push">mfa.push</option>
+            <option value="mfa.deny">mfa.deny</option>
+            <option value="mfa.approve">mfa.approve</option>
+          </select>
+        </label>
+        <label class="check small"><input id="flagged-only" type="checkbox"> Only risky addresses</label>
+      </div>
+      <p id="search-errors" class="field-error small" role="alert"></p>
+      <p id="range-chip" class="range-chip small" hidden></p>
+      <div class="table-wrap">
+        <table class="events">
+          <thead>
+            <tr>
+              <th><button type="button" data-sort="ts">Time (UTC)</button></th>
+              <th><button type="button" data-sort="type">Event</button></th>
+              <th><button type="button" data-sort="user">Account</button></th>
+              <th><button type="button" data-sort="ip">Address</button></th>
+              <th>Detail</th>
+              <th>User-agent</th>
+            </tr>
+          </thead>
+          <tbody id="events-body"></tbody>
+        </table>
+      </div>
+      <p id="table-foot" class="small muted"></p>
+    </section>
+
+    <!-- ============ 7. SETTINGS + LIVE ============ -->
+    <section class="card" aria-labelledby="settings-title">
+      <h2 id="settings-title" class="section-title">6 · Detection settings &amp; live mode</h2>
+      <form id="settings-form" class="settings" novalidate>
+        <label>Time window <output data-for="windowMin"></output> min
+          <input type="range" name="windowMin" min="1" max="60"></label>
+        <label>Brute force: failures on one account <output data-for="bruteForceFails"></output>
+          <input type="range" name="bruteForceFails" min="3" max="50"></label>
+        <label>Stuffing: different accounts from one address <output data-for="stuffingUsers"></output>
+          <input type="range" name="stuffingUsers" min="3" max="50"></label>
+        <label>Spray: accounts in 30 min <output data-for="sprayUsers"></output>
+          <input type="range" name="sprayUsers" min="5" max="60"></label>
+        <label>MFA fatigue: denied prompts <output data-for="mfaDenies"></output>
+          <input type="range" name="mfaDenies" min="2" max="10"></label>
+        <label>Compromise: failures before a success <output data-for="compromiseFails"></output>
+          <input type="range" name="compromiseFails" min="2" max="30"></label>
+      </form>
+      <div class="inline">
+        <button id="btn-reset-settings" class="btn ghost" type="button">Reset to defaults</button>
+        <label class="check"><input id="live-toggle" type="checkbox"> Live mode: stream new events</label>
+      </div>
+      <p class="muted small">Settings, blocklist and allowlist are remembered in this browser (localStorage). No log data is stored.</p>
+    </section>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <footer class="site-footer">
+    <div class="wrap small muted">
+      NEXUS//SENTINEL · CSC413-8 Full-Stack Development · Lab 3 · Problem 31: Hardened Authentication Service ·
+      synthetic data only (RFC 5737 addresses, example.test accounts).
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "_about": "Simulated threat-intel feed for NEXUS//SENTINEL Lab 3. Synthetic: RFC 5737 documentation addresses only.",
+  "203.0.113.42": { "score": 94, "tags": ["brute-force", "hydra"], "lastSeen": "2026-11-17" },
+  "198.51.100.17": { "score": 88, "tags": ["credential-stuffing", "botnet"], "lastSeen": "2026-11-18" },
+  "203.0.113.9": { "score": 61, "tags": ["password-spray"], "lastSeen": "2026-11-10" },
+  "192.0.2.88": { "score": 72, "tags": ["mfa-fatigue", "residential-proxy"], "lastSeen": "2026-11-18" },
+  "198.51.100.66": { "score": 55, "tags": ["web-scanner"], "lastSeen": "2026-11-02" },
+  "198.51.100.150": { "score": 83, "tags": ["credential-stuffing"], "lastSeen": "2026-11-18" },
+  "192.0.2.10": { "score": 0, "tags": ["corporate-vpn"], "note": "NEXUS office VPN egress" }
+}

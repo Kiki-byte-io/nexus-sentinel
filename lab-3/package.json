@@ -1,0 +1,10 @@
+{
+  "name": "nexus-sentinel-lab-3",
+  "private": true,
+  "type": "module",
+  "description": "Lab 3: sign-in log threat analyser (vanilla JavaScript, no frameworks).",
+  "scripts": {
+    "test": "node --test tests/core.test.mjs",
+    "generate": "node tools/generate-logs.mjs"
+  }
+}
