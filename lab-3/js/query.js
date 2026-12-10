@@ -2,12 +2,12 @@
  * query.js — the search box language.
  *   free text           matches anywhere (account, address, type, detail, user-agent)
  *   ip:203.0.113.42     exact address;  ip:203.0.113.  = every address starting with that
- *   user:rivera  type:fail  reason:bad  ua:python
+ *   user:rivera  type:fail  reason:bad  method:totp  policy:lockout  ua:python
  * Unknown keys or empty values produce a readable error instead of silently matching nothing.
  */
 import { EVENT_TYPES } from './parser.js';
 
-const KEYS = new Set(['ip', 'user', 'type', 'reason', 'ua']);
+const KEYS = new Set(['ip', 'user', 'type', 'reason', 'method', 'policy', 'ua']);
 export const MAX_QUERY_LENGTH = 200;
 
 export function parseQuery(input) {
@@ -26,7 +26,7 @@ export function parseQuery(input) {
     const key = token.slice(0, colon).toLowerCase();
     const value = token.slice(colon + 1).toLowerCase();
     if (!KEYS.has(key)) {
-      result.errors.push(`Unknown filter "${key}:". Use ip:, user:, type:, reason: or ua:.`);
+      result.errors.push(`Unknown filter "${key}:". Use ip:, user:, type:, reason:, method:, policy: or ua:.`);
     } else if (!value) {
       result.errors.push(`"${key}:" needs a value, for example ${key === 'ip' ? 'ip:203.0.113.42' : `${key}:fail`}.`);
     } else if (key === 'type' && ![...EVENT_TYPES].some((t) => t.includes(value))) {
@@ -64,8 +64,17 @@ export function matches(rec, query) {
     }
   }
   if (query.text.length) {
-    const haystack = `${rec.user} ${rec.ip ?? ''} ${rec.type} ${rec.reason ?? ''} ${rec.ua}`.toLowerCase();
+    const haystack = `${rec.user} ${rec.ip ?? ''} ${rec.type} ${rec.reason ?? ''} ${rec.method ?? ''} ${rec.policy ?? ''} ${rec.ua}`.toLowerCase();
     return query.text.every((t) => haystack.includes(t));
   }
   return true;
+}
+
+/** One page of rows. The page number is clamped, so a page that no longer exists after filtering
+ *  shows the last real page instead of an empty table. */
+export function paginate(rows, page, size) {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const p = Math.min(Math.max(0, Math.trunc(Number(page) || 0)), pages - 1);
+  const from = p * size;
+  return { rows: rows.slice(from, from + size), page: p, pages, from, to: Math.min(from + size, rows.length), total: rows.length };
 }

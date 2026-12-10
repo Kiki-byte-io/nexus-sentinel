@@ -20,13 +20,26 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const isIPv4 = (value) => typeof value === 'string' && IPV4_RE.test(value);
 
-/** Thrown for a line we can't read. Other errors are real bugs and are not caught as ParseError. */
+/** Thrown for a line we can't read. Other errors are real bugs and are not caught as ParseError.
+ *  `code` groups rejections by cause for the processing panel (see REJECT_REASONS). */
 export class ParseError extends Error {
-  constructor(message) {
+  constructor(message, code = 'invalid') {
     super(message);
     this.name = 'ParseError';
+    this.code = code;
   }
 }
+
+/** Why a line was rejected: code -> short label (a Map keeps this order in the UI). */
+export const REJECT_REASONS = new Map([
+  ['incomplete', 'Incomplete line'],
+  ['bad-timestamp', 'Timestamp not ISO 8601 UTC'],
+  ['bad-date', 'Impossible date'],
+  ['unknown-event', 'Unknown event type'],
+  ['bad-user', 'Missing or invalid user'],
+  ['bad-ip', 'Invalid IPv4 address'],
+  ['missing-src', 'Missing source address'],
+]);
 
 const clip = (s, n = 40) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
@@ -41,20 +54,20 @@ export function parseLine(text, lineNo) {
   if (!line || line.startsWith('#')) return null;
 
   const m = LINE_RE.exec(line);
-  if (!m) throw new ParseError('Line is incomplete (needs at least a timestamp and an event type)');
+  if (!m) throw new ParseError('Line is incomplete (needs at least a timestamp and an event type)', 'incomplete');
   const [, tsRaw, type, rest] = m;
 
-  if (!ISO_RE.test(tsRaw)) throw new ParseError(`Timestamp "${clip(tsRaw)}" is not ISO 8601 UTC (e.g. 2026-11-18T16:38:02Z)`);
+  if (!ISO_RE.test(tsRaw)) throw new ParseError(`Timestamp "${clip(tsRaw)}" is not ISO 8601 UTC (e.g. 2026-11-18T16:38:02Z)`, 'bad-timestamp');
   const ts = Date.parse(tsRaw);
-  if (Number.isNaN(ts)) throw new ParseError(`Timestamp "${clip(tsRaw)}" is not a real date`);
-  if (!EVENT_TYPES.has(type)) throw new ParseError(`Unknown event type "${clip(type)}"`);
+  if (Number.isNaN(ts)) throw new ParseError(`Timestamp "${clip(tsRaw)}" is not a real date`, 'bad-date');
+  if (!EVENT_TYPES.has(type)) throw new ParseError(`Unknown event type "${clip(type)}"`, 'unknown-event');
 
   const fields = {};
   for (const f of rest.matchAll(FIELD_RE)) fields[f[1]] = f[2] !== undefined ? f[2].replace(/\\"/g, '"') : f[3];
 
-  if (!fields.user || !EMAIL_RE.test(fields.user)) throw new ParseError('Missing or invalid user= (expected an email address)');
-  if (fields.src !== undefined && !isIPv4(fields.src)) throw new ParseError(`Invalid IPv4 address "${clip(fields.src)}"`);
-  if (NEEDS_SRC.has(type) && !fields.src) throw new ParseError(`"${type}" needs a src= address`);
+  if (!fields.user || !EMAIL_RE.test(fields.user)) throw new ParseError('Missing or invalid user= (expected an email address)', 'bad-user');
+  if (fields.src !== undefined && !isIPv4(fields.src)) throw new ParseError(`Invalid IPv4 address "${clip(fields.src)}"`, 'bad-ip');
+  if (NEEDS_SRC.has(type) && !fields.src) throw new ParseError(`"${type}" needs a src= address`, 'missing-src');
 
   return {
     line: lineNo,
@@ -62,7 +75,10 @@ export function parseLine(text, lineNo) {
     type,
     user: fields.user.toLowerCase(),
     ip: fields.src ?? null,
-    reason: fields.reason ?? fields.method ?? fields.policy ?? null,
+    reason: fields.reason ?? null,   // why a sign-in failed or an account locked, e.g. bad_password
+    method: fields.method ?? null,   // how a sign-in succeeded, e.g. password+totp (MFA evidence)
+    policy: fields.policy ?? null,   // which rule locked the account, e.g. lockout_10_fails
     ua: fields.ua ?? '',
+    raw: line,                       // the original text, shown in the expanded event row
   };
 }

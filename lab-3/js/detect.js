@@ -21,7 +21,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   maxPasswordOnlyShare: 0.5, // more than half of the successes skipped MFA = indicator
   successGraceMin: 5,        // successes up to 5 min after the burst still belong to it
   mfaWindowMin: 10,
-  mfaDenies: 3,
+  mfaDenies: 3,          // rejected prompts (denied OR ignored) inside mfaWindowMin
+  pushTimeoutSec: 60,    // a push not answered within this time counts as ignored
   compromiseFails: 5,    // failures before a success that we treat as a likely compromise
 });
 
@@ -160,7 +161,7 @@ function assessBurst(ipStats, failures, cfg) {
     }
   }
 
-  const withoutMfa = successes.filter((r) => !MFA_METHOD.test(r.reason ?? ''));
+  const withoutMfa = successes.filter((r) => !MFA_METHOD.test(r.method ?? ''));
   const indicators = [];
   if (tool) indicators.push(`automated tool user-agent (${tool})`);
   if (fastestRetryMs < cfg.humanRetryMinSec * 1000) {
@@ -181,6 +182,37 @@ function assessBurst(ipStats, failures, cfg) {
     recoveredTargets,
     benign: indicators.length === 0 && recoveredTargets / targeted.size > cfg.maxRecoveryRate,
   };
+}
+
+/**
+ * Walk one account's events in time order and sort its MFA prompts into outcomes.
+ *   denied   = an mfa.deny
+ *   ignored  = a push with no answer before the next push, or within `timeoutMs`
+ *   approved = an mfa.approve
+ * A push still waiting at the very end of the log is neither (it may be answered later).
+ */
+function classifyPrompts(records, logEnd, timeoutMs) {
+  const rejected = [];
+  const approvals = [];
+  let waiting = null;                                    // the push not yet answered
+  for (const r of records) {
+    if (waiting && r.ts - waiting.ts > timeoutMs) {      // timed out before this event
+      rejected.push(waiting);
+      waiting = null;
+    }
+    if (r.type === 'mfa.push') {
+      if (waiting) rejected.push(waiting);               // superseded by a new prompt
+      waiting = r;
+    } else if (r.type === 'mfa.deny') {
+      rejected.push(r);
+      waiting = null;
+    } else if (r.type === 'mfa.approve') {
+      approvals.push(r);
+      waiting = null;
+    }
+  }
+  if (waiting && logEnd - waiting.ts > timeoutMs) rejected.push(waiting);
+  return { rejected, approvals };
 }
 
 const failuresOf = (records) => records.filter((r) => r.type === 'auth.fail');
@@ -257,16 +289,30 @@ export function detectAll(store, cfg = DEFAULT_CONFIG) {
       `Low-and-slow: ${w.distinct} accounts tried ${perUser === 1 ? 'once' : `${perUser.toFixed(1)} times`} each within ${cfg.sprayWindowMin} min.`);
   }
 
-  // 4. MFA fatigue: repeated denied push prompts on one account.
+  // 4. MFA fatigue ("push bombing"): prompts the user REJECTED or IGNORED, many in a short window.
+  //    A push is only sent after a correct password, so the password is probably known.
+  //    If a prompt is then APPROVED, the attacker may be in (the user may approve just to stop
+  //    the prompts): raised to critical. Still "may": the logs can't tell who pressed Approve.
+  const logEnd = store.records.at(-1)?.ts ?? 0;
   for (const u of store.byUser.values()) {
-    if (u.mfaDenies < cfg.mfaDenies) continue;
-    const denies = u.records.filter((r) => r.type === 'mfa.deny');
-    const w = densestWindow(denies, cfg.mfaWindowMin * MIN);
-    if (w.count >= cfg.mfaDenies) {
-      findings.push(makeFinding('mfa-fatigue', 'high', { user: u.user }, denies.slice(w.from, w.to + 1),
-        `${w.count} MFA prompts denied within ${cfg.mfaWindowMin} min. A prompt only appears after a correct password, `
-        + 'so the password is probably known to an attacker.'));
+    const prompts = u.records.filter((r) => r.type === 'mfa.push').length;
+    if (prompts + u.mfaDenies < cfg.mfaDenies) continue;              // quick skip: can't reach the threshold
+    const { rejected, approvals } = classifyPrompts(u.records, logEnd, cfg.pushTimeoutSec * 1000);
+    const w = densestWindow(rejected, cfg.mfaWindowMin * MIN);
+    if (w.count < cfg.mfaDenies) continue;
+    const burst = rejected.slice(w.from, w.to + 1);
+    const denied = burst.filter((r) => r.type === 'mfa.deny').length;
+    const ignored = burst.length - denied;
+    const approval = approvals.find((r) => r.ts > burst[0].ts && r.ts - burst.at(-1).ts <= cfg.mfaWindowMin * MIN);
+    let text = `${burst.length} MFA prompts rejected within ${cfg.mfaWindowMin} min (${denied} denied, ${ignored} ignored). `
+      + 'A prompt is only sent after a correct password, so the password is probably known to an attacker.';
+    if (approval) {
+      text += ` Then a prompt was APPROVED at ${hhmmss(approval.ts)}${approval.ip ? ` from ${approval.ip}` : ''}: `
+        + 'the attacker may have got in, if the user approved just to stop the prompts. '
+        + 'Ask the user whether they approved it, and end the session if not.';
     }
+    findings.push(makeFinding('mfa-fatigue', approval ? 'critical' : 'high', { user: u.user },
+      approval ? [...burst, approval] : burst, text));
   }
 
   // 5. Likely compromise: many failures, then a SUCCESS, same address and account.
@@ -290,6 +336,22 @@ export function detectAll(store, cfg = DEFAULT_CONFIG) {
     }
   }
 
-  const bySeverityThenTime = (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.start - b.start;
+  // Deterministic order: severity, then time, then id (so equal findings never swap places).
+  const bySeverityThenTime = (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.start - b.start
+    || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   return { findings: findings.sort(bySeverityThenTime), suppressed };
+}
+
+/** The settings the analyst can change, with the short codes used in the one-line summary. */
+export const CONFIG_ABBR = Object.freeze([
+  ['windowMin', 'WINDOW', 'm'], ['bruteForceFails', 'BF', ''], ['stuffingUsers', 'ST', ''],
+  ['sprayUsers', 'SP', ''], ['mfaDenies', 'MFA', ''], ['compromiseFails', 'CP', ''],
+]);
+
+/** One-line summary of the thresholds, marking each one that differs from the default:
+ *  [{key, code, text: '5m', changed: false}, …] */
+export function summariseConfig(cfg) {
+  return CONFIG_ABBR.map(([key, code, unit]) => ({
+    key, code, text: `${cfg[key]}${unit}`, changed: cfg[key] !== DEFAULT_CONFIG[key],
+  }));
 }

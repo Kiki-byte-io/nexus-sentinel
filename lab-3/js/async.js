@@ -111,14 +111,16 @@ export async function parseTextAsync(text, store, { chunkSize = 2000, onProgress
       try {
         const rec = parseLine(lines[j], j + 1);
         if (rec) store.add(rec);
+        else store.ignoredLines++;                                   // blank line or # comment
       } catch (err) {
         if (!(err instanceof ParseError)) throw err;                 // a real bug: don't hide it
-        store.addMalformed({ line: j + 1, text: lines[j], error: err.message });
+        store.addMalformed({ line: j + 1, text: lines[j], error: err.message, code: err.code });
       }
     }
     onProgress?.(end / lines.length, end);
     await yieldToBrowser();
   }
+  store.linesRead += lines.length;
   store.ensureSorted();
   return store;
 }

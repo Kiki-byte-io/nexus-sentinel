@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign-in Log Analyser · NEXUS//SENTINEL</title>
   <meta name="description" content="NEXUS//SENTINEL Lab 3: find brute force, credential stuffing, password spray, MFA fatigue and likely compromises in sign-in logs. Vanilla JavaScript.">
+  <meta name="theme-color" content="#0B0F17">
+  <link rel="icon" href="data:,"><!-- no icon file: stops the browser's /favicon.ico 404 -->
+  <!-- Applies the saved theme before the first paint (blocking on purpose; it is tiny). -->
+  <script src="js/theme.js"></script>
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="js/main.js"></script>
 </head>
@@ -21,15 +25,42 @@
     <div class="wrap header-row">
       <p class="brand">NEXUS<span class="hl">//</span><span class="ac">SENTINEL</span></p>
       <p class="muted small">Sign-in log analyser · Lab 3 · synthetic data</p>
-      <p id="live-badge" class="live-badge" hidden>LIVE</p>
+      <div class="header-tools">
+        <p id="live-badge" class="live-badge" hidden>LIVE</p>
+        <fieldset id="theme-switch" class="theme-switch">
+          <legend class="visually-hidden">Colour theme</legend>
+          <label class="theme-opt" title="Dark: original interface">
+            <input type="radio" name="theme" value="dark">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span class="opt-text">Dark</span></span>
+          </label>
+          <label class="theme-opt" title="Light: clean analyst interface">
+            <input type="radio" name="theme" value="light">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span class="opt-text">Light</span></span>
+          </label>
+          <label class="theme-opt" title="Cyberpunk: cyber-brutalist">
+            <input type="radio" name="theme" value="cyber">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg><span class="opt-text">Cyber</span></span>
+          </label>
+        </fieldset>
+      </div>
     </div>
+    <!-- Cyber only (hidden in Dark and Light): jump between sections; counts filled in by main.js -->
+    <nav id="sec-nav" class="sec-nav cy-only" aria-label="Page sections">
+      <ul class="wrap">
+        <li><a href="#queue-title" data-sec="queue"><span class="sn-n" aria-hidden="true">/02</span> Triage <span class="sn-count" data-count="queue"></span></a></li>
+        <li><a href="#findings-title" data-sec="findings"><span class="sn-n" aria-hidden="true">/03</span> Findings <span class="sn-count" data-count="findings"></span></a></li>
+        <li><a href="#chart-title" data-sec="chart"><span class="sn-n" aria-hidden="true">/04</span> Activity</a></li>
+        <li><a href="#events-title" data-sec="events"><span class="sn-n" aria-hidden="true">/05</span> Events <span class="sn-count" data-count="events"></span></a></li>
+        <li><a href="#settings-title" data-sec="settings"><span class="sn-n" aria-hidden="true">/06</span> Settings</a></li>
+      </ul>
+    </nav>
   </header>
 
   <main id="main" class="wrap">
 
     <!-- ============ 1. LOAD ============ -->
     <section class="card" aria-labelledby="load-title">
-      <h2 id="load-title" class="section-title">1 · Load sign-in logs</h2>
+      <h2 id="load-title" class="section-title" data-n="01"><span class="sec-no">1 · </span>Load sign-in logs</h2>
       <div class="load-grid">
         <label id="drop-zone" class="drop-zone" for="file-input">
           <span class="drop-big">Drop a .log or .txt file here</span>
@@ -57,6 +88,12 @@
       </div>
       <p id="load-status" class="status" role="status" aria-live="polite">Nothing loaded yet. Start with <strong>Load sample day</strong>.</p>
 
+      <section id="processing" class="processing" aria-label="Processing details" hidden>
+        <dl id="processing-list" class="proc-grid"></dl>
+        <ul id="reject-breakdown" class="reject-breakdown small" aria-label="Rejected lines by reason" hidden></ul>
+        <button id="btn-retry-load" class="btn ghost small-btn" type="button" data-action="retry-load" hidden>Retry load</button>
+      </section>
+
       <details id="errors-panel" class="errors" hidden>
         <summary id="errors-summary"></summary>
         <ol id="errors-list" class="errors-list"></ol>
@@ -71,7 +108,7 @@
     <div class="two-col">
       <!-- ============ 3. TRIAGE QUEUE ============ -->
       <section class="card" aria-labelledby="queue-title">
-        <h2 id="queue-title" class="section-title">2 · Triage queue</h2>
+        <h2 id="queue-title" class="section-title" data-n="02"><span class="sec-no">2 · </span>Triage queue</h2>
         <p class="muted small">Addresses ranked by risk. Every point comes from a reason you can read.</p>
         <div class="intel-row">
           <p id="intel-status" class="small" role="status" aria-live="polite">Threat intel: waiting for data.</p>
@@ -84,7 +121,7 @@
           <label for="block-ip" class="small">Block an address manually</label>
           <div class="inline">
             <input id="block-ip" name="ip" inputmode="decimal" autocomplete="off" placeholder="203.0.113.42" maxlength="15">
-            <button class="btn" type="submit">Block</button>
+            <button class="btn danger" type="submit">Block</button>
             <button id="btn-copy-blocklist" class="btn ghost" type="button">Copy blocklist</button>
           </div>
           <p id="block-msg" class="small" role="status" aria-live="polite"></p>
@@ -93,7 +130,7 @@
 
       <!-- ============ 4. FINDINGS ============ -->
       <section class="card" aria-labelledby="findings-title">
-        <h2 id="findings-title" class="section-title">3 · Findings</h2>
+        <h2 id="findings-title" class="section-title" data-n="03"><span class="sec-no">3 · </span>Findings</h2>
         <ol id="findings-list" class="findings"></ol>
         <details id="suppressed-panel" class="suppressed" hidden>
           <summary id="suppressed-summary"></summary>
@@ -104,8 +141,8 @@
 
     <!-- ============ 5. ACTIVITY CHART ============ -->
     <section class="card" aria-labelledby="chart-title">
-      <h2 id="chart-title" class="section-title">4 · Activity over time</h2>
-      <p class="muted small"><span class="key key-fail"></span> failed · <span class="key key-ok"></span> successful ·
+      <h2 id="chart-title" class="section-title" data-n="04"><span class="sec-no">4 · </span>Activity over time</h2>
+      <p class="chart-legend muted small"><span class="key key-fail"></span> failed · <span class="key key-ok"></span> successful ·
         <span class="key key-alert"></span> time of a finding. Click a bar to filter the events below.</p>
       <svg id="chart" class="chart" viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-label="Sign-in activity chart"></svg>
       <p id="chart-axis" class="chart-axis small muted"></p>
@@ -113,7 +150,7 @@
 
     <!-- ============ 6. EVENT EXPLORER ============ -->
     <section class="card" aria-labelledby="events-title">
-      <h2 id="events-title" class="section-title">5 · Events</h2>
+      <h2 id="events-title" class="section-title" data-n="05"><span class="sec-no">5 · </span>Events</h2>
       <div class="filters">
         <label class="grow">
           <span class="small">Search <kbd>/</kbd></span>
@@ -140,6 +177,7 @@
         <table class="events">
           <thead>
             <tr>
+              <th class="expand"><span class="visually-hidden">Details</span></th>
               <th><button type="button" data-sort="ts">Time (UTC)</button></th>
               <th><button type="button" data-sort="type">Event</button></th>
               <th><button type="button" data-sort="user">Account</button></th>
@@ -151,12 +189,24 @@
           <tbody id="events-body"></tbody>
         </table>
       </div>
-      <p id="table-foot" class="small muted"></p>
+      <div class="table-foot-row">
+        <p id="table-foot" class="small muted"></p>
+        <nav id="pager" class="pager" aria-label="Event pages" hidden>
+          <button id="page-prev" class="btn ghost small-btn" type="button" data-action="page-prev">‹ Previous</button>
+          <span id="page-info" class="small"></span>
+          <button id="page-next" class="btn ghost small-btn" type="button" data-action="page-next">Next ›</button>
+        </nav>
+      </div>
     </section>
 
     <!-- ============ 7. SETTINGS + LIVE ============ -->
-    <section class="card" aria-labelledby="settings-title">
-      <h2 id="settings-title" class="section-title">6 · Detection settings &amp; live mode</h2>
+    <section id="settings-card" class="card" aria-labelledby="settings-title" data-collapsed="true">
+      <h2 id="settings-title" class="section-title" data-n="06"><span class="sec-no">6 · </span>Detection settings &amp; live mode</h2>
+      <!-- Cyber only: the sliders start collapsed behind this one-line summary (Dark and Light always show them) -->
+      <div class="settings-bar cy-only">
+        <p id="settings-summary" class="settings-summary"></p>
+        <button id="btn-settings-toggle" class="btn ghost small-btn" type="button" aria-expanded="false" aria-controls="settings-form" data-action="toggle-settings">Adjust</button>
+      </div>
       <form id="settings-form" class="settings" novalidate>
         <label>Time window <output data-for="windowMin"></output> min
           <input type="range" name="windowMin" min="1" max="60"></label>
@@ -166,7 +216,7 @@
           <input type="range" name="stuffingUsers" min="3" max="50"></label>
         <label>Spray: accounts in 30 min <output data-for="sprayUsers"></output>
           <input type="range" name="sprayUsers" min="5" max="60"></label>
-        <label>MFA fatigue: denied prompts <output data-for="mfaDenies"></output>
+        <label>MFA fatigue: denied or ignored prompts <output data-for="mfaDenies"></output>
           <input type="range" name="mfaDenies" min="2" max="10"></label>
         <label>Compromise: failures before a success <output data-for="compromiseFails"></output>
           <input type="range" name="compromiseFails" min="2" max="30"></label>
@@ -175,7 +225,7 @@
         <button id="btn-reset-settings" class="btn ghost" type="button">Reset to defaults</button>
         <label class="check"><input id="live-toggle" type="checkbox"> Live mode: stream new events</label>
       </div>
-      <p class="muted small">Settings, blocklist and allowlist are remembered in this browser (localStorage). No log data is stored.</p>
+      <p class="muted small">Settings, blocklist, allowlist, theme and your investigation statuses and notes are remembered in this browser (localStorage). Log events themselves are never stored.</p>
     </section>
   </main>
 

@@ -1,11 +1,12 @@
 // Run: npm.cmd test   (Node's built-in test runner, no dependencies)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLine, ParseError } from '../js/parser.js';
+import { parseLine, ParseError, REJECT_REASONS } from '../js/parser.js';
 import { LogStore } from '../js/store.js';
-import { detectAll, sanitizeConfig, DEFAULT_CONFIG } from '../js/detect.js';
-import { scoreIps } from '../js/risk.js';
-import { parseQuery, matches, filterRecords } from '../js/query.js';
+import { detectAll, sanitizeConfig, DEFAULT_CONFIG, summariseConfig } from '../js/detect.js';
+import { scoreIps, intelCoverage } from '../js/risk.js';
+import { parseQuery, matches, filterRecords, paginate } from '../js/query.js';
+import { InvestigationLog, MAX_NOTE } from '../js/investigations.js';
 import { parseTextAsync, withTimeout, TimeoutError, validateFile, sleep } from '../js/async.js';
 import { generateDay, MALFORMED_LINES, ATTACKERS, SERVICE_USER } from '../js/synth.js';
 
@@ -224,6 +225,159 @@ test('P0-3: MFA-fatigue evidence is the 3 denials, not the pushes around them', 
   assert.deepEqual(rows.map((r) => r.type), ['mfa.deny', 'mfa.deny', 'mfa.deny']);
 });
 
-// ---------- Confirmed but scheduled for Phase 2 (reported as TODO, not failures) ----------
-test('D: score ledger shows the uncapped total and the cap', { todo: 'Phase 2 · P1-1' });
-test('E: ignored MFA pushes and push-flood-then-approve are detected', { todo: 'Phase 2 · P1-2' });
+/* =====================================================================
+   Phase 2 regression tests (2026-12-03)
+   ===================================================================== */
+const intelFor = (ip, score, tags) => new Map([[ip, { status: 'ok', value: { score, tags } }]]);
+
+// ---------- P1-1 (audit defect D): honest score ledger ----------
+test('D: ledger total = sum of its reasons; the cap is reported, not hidden', async () => {
+  const store = await loadDay();
+  const { findings } = detectAll(store);
+  const row = scoreIps(store, findings, { reputation: intelFor(ATTACKERS.bruteForce, 94, ['brute-force']) })
+    .find((r) => r.ip === ATTACKERS.bruteForce);
+  assert.equal(row.raw, row.reasons.reduce((sum, r) => sum + r.points, 0));
+  assert.equal(row.raw, 105);   // 60 compromise + 15 fail ratio + 10 tool + 20 intel
+  assert.equal(row.score, 100);
+  assert.equal(row.capped, true);
+});
+
+test('D: the same events are never counted twice (brute force inside the compromise; breadth of stuffing)', async () => {
+  const store = await loadDay();
+  const { findings } = detectAll(store);
+  const rows = scoreIps(store, findings);
+  const bf = rows.find((r) => r.ip === ATTACKERS.bruteForce).reasons.find((r) => /Brute force/.test(r.text));
+  assert.equal(bf.points, 0);
+  assert.match(bf.text, /same events/);
+  const breadth = rows.find((r) => r.ip === ATTACKERS.stuffing).reasons.find((r) => /accounts targeted/.test(r.text));
+  assert.equal(breadth.points, 0);
+  assert.match(breadth.text, /not counted twice/);
+});
+
+test('D: scores and order are deterministic', async () => {
+  const store = await loadDay();
+  const { findings } = detectAll(store);
+  const view = () => scoreIps(store, findings).map((r) => [r.ip, r.score, r.raw, r.reasons.map((x) => `${x.points}:${x.text}`)]);
+  assert.deepEqual(view(), view());
+  assert.deepEqual(detectAll(store).findings.map((f) => f.id), findings.map((f) => f.id));
+});
+
+test('P1-5: a finding marked false positive stops counting, and the ledger says so', async () => {
+  const store = await loadDay();
+  const { findings } = detectAll(store);
+  const compromise = findings.find((f) => f.kind === 'likely-compromise');
+  const before = scoreIps(store, findings).find((r) => r.ip === ATTACKERS.bruteForce);
+  const after = scoreIps(store, findings, { dismissed: new Set([compromise.id]) }).find((r) => r.ip === ATTACKERS.bruteForce);
+  assert.ok(after.raw < before.raw);
+  assert.match(after.reasons[0].text, /Brute force \(high\)/);   // the next finding now leads
+  assert.ok(after.reasons.some((r) => /false positive/.test(r.text) && r.points === 0));
+});
+
+// ---------- P1-2 (audit defect E): MFA fatigue ----------
+test('E: prompts that are ignored (never answered) are detected', () => {
+  const lines = [];
+  for (let i = 0; i < 6; i++) lines.push(ev(i * 30, 'mfa.push', 'p', '192.0.2.201'));
+  const f = detectAll(storeOf(lines)).findings.find((x) => x.kind === 'mfa-fatigue');
+  assert.equal(f?.severity, 'high');
+  assert.match(f.explanation, /0 denied, 5 ignored/);   // the 6th is still waiting at the end of the log
+});
+
+test('E: a push flood followed by an approval is critical, but never called confirmed', () => {
+  const lines = [];
+  for (let i = 0; i < 3; i++) {
+    lines.push(ev(i * 40, 'mfa.push', 'q', '192.0.2.202'));
+    lines.push(ev(i * 40 + 10, 'mfa.deny', 'q', '192.0.2.202'));
+  }
+  lines.push(ev(130, 'mfa.push', 'q', '192.0.2.202'), ev(140, 'mfa.approve', 'q', '192.0.2.202'), ev(141, 'auth.ok', 'q', '192.0.2.202', 'method=password+push'));
+  const f = detectAll(storeOf(lines)).findings.find((x) => x.kind === 'mfa-fatigue');
+  assert.equal(f.severity, 'critical');
+  assert.match(f.explanation, /APPROVED/);
+  assert.doesNotMatch(f.explanation, /confirmed|is compromised/i);
+  assert.equal(f.records.at(-1).type, 'mfa.approve');
+});
+
+test('E: normal MFA use (push then approve) is not flagged', async () => {
+  const { findings } = detectAll(await loadDay());
+  assert.equal(findings.filter((f) => f.kind === 'mfa-fatigue').length, 1);   // only the scripted a.rivera attack
+});
+
+// ---------- P1-3: data model ----------
+test('P1-3: reason, method and policy are separate fields', () => {
+  const ok = parseLine('2026-11-18T10:00:00Z auth.ok user=a@example.test src=192.0.2.1 method=password+totp', 1);
+  const lock = parseLine('2026-11-18T10:00:00Z auth.lock user=a@example.test policy=lockout_10_fails', 2);
+  const fail = parseLine('2026-11-18T10:00:00Z auth.fail user=a@example.test src=192.0.2.1 reason=bad_password', 3);
+  assert.deepEqual([ok.reason, ok.method, ok.policy], [null, 'password+totp', null]);
+  assert.deepEqual([lock.reason, lock.method, lock.policy], [null, null, 'lockout_10_fails']);
+  assert.deepEqual([fail.reason, fail.method, fail.policy], ['bad_password', null, null]);
+  assert.ok(matches(ok, parseQuery('method:totp')));
+  assert.ok(!matches(fail, parseQuery('method:totp')));
+});
+
+test('P1-7: every rejected line has a reason code, and every input line is accounted for', async () => {
+  const codes = MALFORMED_LINES.map((l) => { try { parseLine(l, 1); return 'accepted'; } catch (e) { return e.code; } });
+  assert.ok(codes.every((c) => REJECT_REASONS.has(c)), codes.join());
+  const store = await loadDay();
+  assert.equal([...store.rejectCounts.values()].reduce((a, b) => a + b, 0), store.malformedCount);
+  assert.equal(store.records.length + store.malformedCount + store.ignoredLines, store.linesRead);
+});
+
+// ---------- P1-5: investigation records ----------
+test('P1-5: investigation log creates, updates, deletes and validates records', () => {
+  const log = new InvestigationLog();
+  assert.equal(log.get('x').status, 'open');
+  log.setStatus('x', 'acknowledged', 1);
+  log.setNote('x', '  called the user  ', 2);
+  assert.deepEqual(log.get('x'), { status: 'acknowledged', note: 'called the user', updated: 2 });
+  log.setStatus('y', 'false-positive', 3);
+  assert.deepEqual([...log.dismissed()], ['y']);
+  log.setStatus('y', 'open', 4);
+  assert.equal(log.size, 1);                                       // open + no note = deleted
+  assert.throws(() => log.setStatus('x', 'banana'), RangeError);
+  assert.throws(() => log.setNote('x', 'a'.repeat(MAX_NOTE + 1)), RangeError);
+});
+
+test('P1-5: saved investigations survive a round trip; corrupt entries are skipped', () => {
+  const log = new InvestigationLog();
+  log.setStatus('a', 'resolved', 5);
+  const { log: back, skipped } = InvestigationLog.fromJSON(JSON.parse(JSON.stringify([...log.toJSON(),
+    ['b', { status: 'hacked', note: '', updated: null }], 'nonsense', ['', { status: 'open', note: 'x', updated: null }]])));
+  assert.equal(back.get('a').status, 'resolved');
+  assert.equal(skipped, 3);
+  assert.equal(InvestigationLog.fromJSON({ not: 'an array' }).log.size, 0);
+});
+
+// ---------- P1-4: paging ----------
+test('P1-4: paginate clamps the page and reports the range', () => {
+  const rows = Array.from({ length: 250 }, (_, i) => i);
+  assert.deepEqual(({ ...paginate(rows, 2, 100), rows: undefined }), { rows: undefined, page: 2, pages: 3, from: 200, to: 250, total: 250 });
+  assert.equal(paginate(rows, 99, 100).page, 2);
+  assert.equal(paginate(rows, -5, 100).page, 0);
+  assert.equal(paginate([], 3, 100).pages, 1);
+});
+
+test('intel count covers the current dataset only, not the whole lookup cache', async () => {
+  // The cache still holds results from an earlier, bigger log.
+  const reputation = new Map([
+    ['203.0.113.5', { status: 'ok', value: {} }], ['203.0.113.6', { status: 'ok', value: {} }],
+    ['203.0.113.7', { status: 'error', reason: 'timeout' }], ['198.51.100.1', { status: 'ok', value: {} }],
+    ['198.51.100.2', { status: 'ok', value: {} }],
+  ]);
+  const store = new LogStore();
+  await parseTextAsync([
+    '2026-11-18T09:00:00Z auth.ok user=a@example.test src=192.0.2.10',
+    '2026-11-18T09:01:00Z auth.ok user=b@example.test src=192.0.2.11',
+    '2026-11-18T09:02:00Z auth.ok user=a@example.test src=192.0.2.10',
+  ].join('\n'), store);
+  assert.deepEqual(intelCoverage(store.byIp.keys(), reputation), { checked: 0, failed: 0, unchecked: 2 });
+  // Unique addresses: a repeated address counts once; errors are not "checked".
+  assert.deepEqual(intelCoverage(['203.0.113.5', '203.0.113.5', '203.0.113.7', '192.0.2.10'], reputation),
+    { checked: 1, failed: 1, unchecked: 1 });
+});
+
+test('settings summary marks only the thresholds that differ from the defaults', () => {
+  const plain = summariseConfig(DEFAULT_CONFIG);
+  assert.equal(plain.map((s) => `${s.code} ${s.text}`).join(' · '), 'WINDOW 5m · BF 10 · ST 8 · SP 15 · MFA 3 · CP 5');
+  assert.ok(plain.every((s) => !s.changed));
+  const changed = summariseConfig({ ...DEFAULT_CONFIG, bruteForceFails: 6 });
+  assert.deepEqual(changed.filter((s) => s.changed).map((s) => s.code), ['BF']);
+});

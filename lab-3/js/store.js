@@ -5,6 +5,7 @@
  *   byIp      Map  ip   -> stats object for that address (with a Set of accounts it tried)
  *   byUser    Map  user -> stats object for that account (with a Set of addresses used)
  *   typeCounts Map type -> how many events of that type
+ *   rejectCounts Map rejection code -> how many lines were rejected for that reason
  *
  * Indexes are updated on every add(), so new events (Live mode) never need a full rebuild.
  */
@@ -18,6 +19,9 @@ export class LogStore {
     this.typeCounts = new Map();
     this.malformed = [];        // the first 200 unreadable lines, for the error panel
     this.malformedCount = 0;    // all unreadable lines
+    this.rejectCounts = new Map();
+    this.ignoredLines = 0;      // blank lines and # comments (not errors)
+    this.linesRead = 0;         // every line of the input: accepted + rejected + ignored
     this.sorted = true;
   }
 
@@ -55,6 +59,8 @@ export class LogStore {
 
   addMalformed(entry) {
     this.malformedCount++;
+    const code = entry.code ?? 'invalid';
+    this.rejectCounts.set(code, (this.rejectCounts.get(code) ?? 0) + 1);
     if (this.malformed.length < MAX_MALFORMED_KEPT) this.malformed.push(entry);
   }
 
